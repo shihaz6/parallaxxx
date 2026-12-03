@@ -7,6 +7,8 @@ import httpx
 from app.schemas import Source
 
 TAVILY_URL = "https://api.tavily.com/search"
+GOOGLE_CSE_URL = "https://www.googleapis.com/customsearch/v1"
+GOOGLE_CSE_MAX_NUM = 10  # Programmable Search returns at most 10 results per call
 
 
 class SearchError(RuntimeError):
