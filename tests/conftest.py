@@ -35,10 +35,14 @@ class FakeLLM:
         queries: list[str] | None = None,
         report: str = "Report [1].",
         assessments: list[CoverageAssessment] | None = None,
+        verifications: list | None = None,
     ) -> None:
         self.queries = queries if queries is not None else ["query one", "query two"]
         self.report = report
         self.assessments = list(assessments or [])
+        self.verifications = list(verifications or [])
+        self.verify_calls = 0
+        self.revision_calls: list[list[str]] = []
         self.assess_calls: list[list[str]] = []
         self.written_with: list[Source] = []
 
@@ -57,9 +61,20 @@ class FakeLLM:
             return self.assessments.pop(0)
         return CoverageAssessment(sufficient=True)
 
-    async def write_report(self, question: str, sources: list[Source]) -> str:
+    async def write_report(
+        self, question: str, sources: list[Source], revision_notes: list[str] | None = None
+    ) -> str:
         self.written_with = sources
+        self.revision_calls.append(list(revision_notes or []))
         return self.report
+
+    async def verify_report(self, question: str, sources: list[Source], report: str):
+        from app.agent.llm import VerificationResult
+
+        self.verify_calls += 1
+        if self.verifications:
+            return self.verifications.pop(0)
+        return VerificationResult(agrees=True)
 
 
 @pytest.fixture
