@@ -1,0 +1,10 @@
+{
+  "description": "Provides a modern, intuitive interface that helps users navigate the app’s features and complete tasks with ease.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
