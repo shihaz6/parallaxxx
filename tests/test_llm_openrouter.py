@@ -38,6 +38,7 @@ def test_sends_chat_request_to_openrouter_with_model_and_key():
     assert seen["url"] == OPENROUTER_URL
     assert seen["auth"] == "Bearer test-key"
     assert seen["body"]["model"] == "deepseek/deepseek-v4.1-flash"
+    assert seen["body"]["reasoning"] == {"enabled": False}
     assert seen["body"]["messages"][0]["role"] == "system"
     assert seen["body"]["messages"][1]["role"] == "user"
     assert "What is RAG?" in seen["body"]["messages"][1]["content"]
