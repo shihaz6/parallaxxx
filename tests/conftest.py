@@ -1,4 +1,4 @@
-"""Shared test fixtures. Tests never call the real Anthropic or Tavily APIs."""
+"""Shared test fixtures. Tests never call real search or LLM APIs."""
 
 import pytest
 from fastapi.testclient import TestClient
