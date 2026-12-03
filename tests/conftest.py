@@ -3,6 +3,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from app.agent.llm import CoverageAssessment
 from app.agent.runner import ResearchRunner
 from app.dependencies import get_job_store, get_research_runner
 from app.main import app
@@ -24,13 +25,37 @@ class FakeSearch:
 
 
 class FakeLLM:
-    def __init__(self, queries: list[str] | None = None, report: str = "Report [1].") -> None:
+    """Scripted LLM. `assessments` are returned in order by assess_coverage.
+
+    When the script runs out, the coverage check reports sufficient coverage.
+    """
+
+    def __init__(
+        self,
+        queries: list[str] | None = None,
+        report: str = "Report [1].",
+        assessments: list[CoverageAssessment] | None = None,
+    ) -> None:
         self.queries = queries if queries is not None else ["query one", "query two"]
         self.report = report
+        self.assessments = list(assessments or [])
+        self.assess_calls: list[list[str]] = []
         self.written_with: list[Source] = []
 
     async def plan_queries(self, question: str, max_queries: int) -> list[str]:
         return self.queries[:max_queries]
+
+    async def assess_coverage(
+        self,
+        question: str,
+        sources: list[Source],
+        queries_run: list[str],
+        max_follow_ups: int,
+    ) -> CoverageAssessment:
+        self.assess_calls.append(list(queries_run))
+        if self.assessments:
+            return self.assessments.pop(0)
+        return CoverageAssessment(sufficient=True)
 
     async def write_report(self, question: str, sources: list[Source]) -> str:
         self.written_with = sources
@@ -71,6 +96,7 @@ def client(store, fake_search, fake_llm):
         llm=fake_llm,
         max_search_queries=4,
         max_results_per_query=5,
+        max_research_rounds=3,
     )
     app.dependency_overrides[get_job_store] = lambda: store
     app.dependency_overrides[get_research_runner] = lambda: runner
