@@ -67,6 +67,9 @@ Tests use fake search and LLM clients, so they run offline and need no API keys.
   `playwright install chromium chromium-headless-shell`
   If Chromium is missing, the fallback is turned off with a log warning and
   pages use plain fetching and snippets. Set `BROWSER_FALLBACK_ENABLED=false` to disable it.
+- The LLM provider is set by `LLM_PROVIDER`. Use `anthropic` with `ANTHROPIC_API_KEY`,
+  or `openrouter` with `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` (default
+  `deepseek/deepseek-v4.1-flash`). OpenRouter's DeepSeek model is paid, not free.
 - Pages are fetched only over HTTP(S) and only when they return HTML. Each page
   has a timeout (`PAGE_FETCH_TIMEOUT_SECONDS`) and its cleaned text is capped at
   `MAX_PAGE_CHARS`. Page text is used for the report and is not returned by the API.
