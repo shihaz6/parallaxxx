@@ -18,7 +18,7 @@ import logging
 from app.agent.browser import BrowserFetcher
 from app.agent.cleaner import html_to_text
 from app.agent.fetcher import PageFetcher
-from app.agent.llm import ResearchLLM
+from app.agent.llm import LLMError, ResearchLLM
 from app.agent.search import SearchProvider
 from app.schemas import JobStatus, ResearchJob, Source
 from app.store import JobStore
@@ -39,7 +39,11 @@ class ResearchRunner:
         max_page_chars: int = 6000,
         browser_fetcher: BrowserFetcher | None = None,
         browser_min_chars: int = 200,
+        max_report_revisions: int = 2,
     ) -> None:
+        if max_report_revisions < 0:
+            raise ValueError("max_report_revisions cannot be negative")
+        self._max_revisions = max_report_revisions
         if max_research_rounds < 1:
             raise ValueError("max_research_rounds must be at least 1")
         self._store = store
@@ -64,11 +68,43 @@ class ResearchRunner:
             if not sources:
                 raise RuntimeError("No sources were found for this question")
 
-            report = await self._llm.write_report(job.query, sources)
-            return self._store.update(job_id, status=JobStatus.COMPLETED, report=report)
+            report, verified, issues = await self._write_verified_report(job.query, sources)
+            return self._store.update(
+                job_id,
+                status=JobStatus.COMPLETED,
+                report=report,
+                verified=verified,
+                verification_issues=issues,
+            )
         except Exception as exc:  # record any failure on the job instead of crashing the worker
             logger.exception("Research job %s failed", job_id)
             return self._store.update(job_id, status=JobStatus.FAILED, error=str(exc))
+
+    async def _write_verified_report(
+        self, question: str, sources: list[Source]
+    ) -> tuple[str, bool | None, list[str]]:
+        """Write the report, then have the writer model check it against the sources.
+
+        Unsupported claims trigger a rewrite, at most `max_report_revisions` times.
+        Returns (report, verified, remaining_issues). `verified` is None when the
+        checker itself failed, in which case the report is kept unchecked.
+        """
+        report = await self._llm.write_report(question, sources)
+        issues: list[str] = []
+        for attempt in range(self._max_revisions + 1):
+            try:
+                result = await self._llm.verify_report(question, sources, report)
+            except LLMError as exc:
+                logger.warning("Report verification failed; keeping report unchecked: %s", exc)
+                return report, None, []
+            if result.agrees:
+                return report, True, []
+            issues = result.issues
+            if attempt == self._max_revisions:
+                break
+            logger.info("Verifier found %d unsupported claims; revising", len(issues))
+            report = await self._llm.write_report(question, sources, revision_notes=issues)
+        return report, False, issues
 
     async def _research(self, job_id: str, question: str) -> list[Source]:
         queries = await self._llm.plan_queries(question, self._max_queries)
