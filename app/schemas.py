@@ -29,6 +29,7 @@ class ResearchJob(BaseModel):
     status: JobStatus
     created_at: datetime
     updated_at: datetime
+    rounds: int = 0
     search_queries: list[str] = []
     sources: list[Source] = []
     report: str | None = None
