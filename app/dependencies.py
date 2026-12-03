@@ -7,6 +7,7 @@ Routes depend on these functions, so tests can replace them with
 from functools import lru_cache
 
 from app.agent.browser import BrowserFetcher
+from app.agent.chat import ChatBackend
 from app.agent.fetcher import PageFetcher
 from app.agent.llm import ResearchLLM
 from app.agent.runner import ResearchRunner
@@ -37,20 +38,28 @@ def get_search_provider() -> SearchProvider:
     raise SearchError(f"Unknown SEARCH_PROVIDER {settings.search_provider!r}")
 
 
+def _api_key_for(provider: str, settings) -> str:
+    return {
+        "anthropic": settings.anthropic_api_key,
+        "openrouter": settings.openrouter_api_key,
+        "groq": settings.groq_api_key,
+    }.get(provider.lower(), "")
+
+
 @lru_cache
 def get_llm() -> ResearchLLM:
     settings = get_settings()
-    if settings.llm_provider.lower() == "openrouter":
-        return ResearchLLM(
-            api_key=settings.openrouter_api_key,
-            model=settings.openrouter_model,
-            provider="openrouter",
-        )
-    return ResearchLLM(
-        api_key=settings.anthropic_api_key,
-        model=settings.research_model,
-        provider="anthropic",
+    planner = ChatBackend(
+        provider=settings.planner_provider,
+        model=settings.planner_model,
+        api_key=_api_key_for(settings.planner_provider, settings),
     )
+    writer = ChatBackend(
+        provider=settings.writer_provider,
+        model=settings.writer_model,
+        api_key=_api_key_for(settings.writer_provider, settings),
+    )
+    return ResearchLLM(planner=planner, writer=writer)
 
 
 @lru_cache
