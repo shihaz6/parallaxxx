@@ -23,7 +23,6 @@ NOISE_TAGS = (
 # Preferred containers for the main content, most specific first.
 CONTENT_SELECTORS = ("article", "main", "[role=main]")
 
-_BLANK_LINES = re.compile(r"\n\s*\n+")
 _SPACES = re.compile(r"[ \t\r\f\v]+")
 
 
@@ -67,6 +66,6 @@ def _find_content_root(soup: BeautifulSoup) -> Tag | None:
 
 
 def _normalise(text: str) -> str:
+    """One line per block of text, with runs of spaces collapsed and blank lines dropped."""
     lines = (_SPACES.sub(" ", line).strip() for line in text.splitlines())
-    joined = "\n".join(line for line in lines if line)
-    return _BLANK_LINES.sub("\n\n", joined).strip()
+    return "\n".join(line for line in lines if line)
