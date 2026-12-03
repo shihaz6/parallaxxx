@@ -24,8 +24,10 @@ class BrowserFetcher:
         timeout_seconds: float = 15.0,
         max_concurrency: int = 2,
         max_bytes: int = 2_000_000,
+        executable_path: str | None = None,
     ) -> None:
         self._timeout_ms = int(timeout_seconds * 1000)
+        self._executable_path = executable_path or None
         self._max_bytes = max_bytes
         self._semaphore = asyncio.Semaphore(max_concurrency)
         self._playwright = None
@@ -102,7 +104,10 @@ class BrowserFetcher:
 
             try:
                 self._playwright = await async_playwright().start()
-                self._browser = await self._playwright.chromium.launch(headless=True)
+                self._browser = await self._playwright.chromium.launch(
+                    headless=True,
+                    executable_path=self._executable_path,
+                )
             except Exception as exc:  # usually means `playwright install chromium` was not run
                 self._unavailable_reason = f"Chromium could not be launched: {exc}"
                 logger.warning("Browser fallback disabled: %s", self._unavailable_reason)
