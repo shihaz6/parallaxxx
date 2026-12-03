@@ -6,6 +6,7 @@ Routes depend on these functions, so tests can replace them with
 
 from functools import lru_cache
 
+from app.agent.fetcher import PageFetcher
 from app.agent.llm import ResearchLLM
 from app.agent.runner import ResearchRunner
 from app.agent.search import (
@@ -41,6 +42,12 @@ def get_llm() -> ResearchLLM:
     return ResearchLLM(api_key=settings.anthropic_api_key, model=settings.research_model)
 
 
+@lru_cache
+def get_page_fetcher() -> PageFetcher:
+    settings = get_settings()
+    return PageFetcher(timeout_seconds=settings.page_fetch_timeout_seconds)
+
+
 def get_research_runner() -> ResearchRunner:
     settings = get_settings()
     return ResearchRunner(
@@ -50,6 +57,8 @@ def get_research_runner() -> ResearchRunner:
         max_search_queries=settings.max_search_queries,
         max_results_per_query=settings.max_results_per_query,
         max_research_rounds=settings.max_research_rounds,
+        page_fetcher=get_page_fetcher(),
+        max_page_chars=settings.max_page_chars,
     )
 
 
