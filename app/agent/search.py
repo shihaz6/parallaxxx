@@ -19,6 +19,48 @@ class SearchProvider(Protocol):
     async def search(self, query: str, max_results: int) -> list[Source]: ...
 
 
+class GoogleCSESearch:
+    """Google Programmable Search (Custom Search Engine) JSON API."""
+
+    def __init__(
+        self,
+        api_key: str,
+        engine_id: str,
+        client: httpx.AsyncClient | None = None,
+    ) -> None:
+        if not api_key or not engine_id:
+            raise SearchError("GOOGLE_CSE_API_KEY and GOOGLE_CSE_ID must both be set")
+        self._api_key = api_key
+        self._engine_id = engine_id
+        self._client = client or httpx.AsyncClient(timeout=20.0)
+
+    async def search(self, query: str, max_results: int) -> list[Source]:
+        try:
+            response = await self._client.get(
+                GOOGLE_CSE_URL,
+                params={
+                    "key": self._api_key,
+                    "cx": self._engine_id,
+                    "q": query,
+                    "num": min(max_results, GOOGLE_CSE_MAX_NUM),
+                },
+            )
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise SearchError(f"Google CSE search failed for {query!r}: {exc}") from exc
+
+        items = response.json().get("items", [])
+        return [
+            Source(
+                title=item.get("title") or item.get("link", ""),
+                url=item.get("link", ""),
+                snippet=(item.get("snippet") or "")[:1000],
+            )
+            for item in items
+            if item.get("link")
+        ]
+
+
 class TavilySearch:
     def __init__(self, api_key: str, client: httpx.AsyncClient | None = None) -> None:
         if not api_key:
