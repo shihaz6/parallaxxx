@@ -8,14 +8,23 @@ from functools import lru_cache
 
 from app.agent.llm import ResearchLLM
 from app.agent.runner import ResearchRunner
-from app.agent.search import SearchProvider, TavilySearch
+from app.agent.search import GoogleCSESearch, SearchError, SearchProvider, TavilySearch
 from app.config import get_settings
 from app.store import JobStore, get_store
 
 
 @lru_cache
 def get_search_provider() -> SearchProvider:
-    return TavilySearch(api_key=get_settings().tavily_api_key)
+    settings = get_settings()
+    provider = settings.search_provider.lower()
+    if provider == "google_cse":
+        return GoogleCSESearch(
+            api_key=settings.google_cse_api_key,
+            engine_id=settings.google_cse_id,
+        )
+    if provider == "tavily":
+        return TavilySearch(api_key=settings.tavily_api_key)
+    raise SearchError(f"Unknown SEARCH_PROVIDER {settings.search_provider!r}")
 
 
 @lru_cache
@@ -32,6 +41,7 @@ def get_research_runner() -> ResearchRunner:
         llm=get_llm(),
         max_search_queries=settings.max_search_queries,
         max_results_per_query=settings.max_results_per_query,
+        max_research_rounds=settings.max_research_rounds,
     )
 
 
