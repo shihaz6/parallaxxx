@@ -8,7 +8,13 @@ from functools import lru_cache
 
 from app.agent.llm import ResearchLLM
 from app.agent.runner import ResearchRunner
-from app.agent.search import GoogleCSESearch, SearchError, SearchProvider, TavilySearch
+from app.agent.search import (
+    GoogleCSESearch,
+    SearchError,
+    SearchProvider,
+    SearXNGSearch,
+    TavilySearch,
+)
 from app.config import get_settings
 from app.store import JobStore, get_store
 
@@ -17,6 +23,8 @@ from app.store import JobStore, get_store
 def get_search_provider() -> SearchProvider:
     settings = get_settings()
     provider = settings.search_provider.lower()
+    if provider == "searxng":
+        return SearXNGSearch(base_url=settings.searxng_url)
     if provider == "google_cse":
         return GoogleCSESearch(
             api_key=settings.google_cse_api_key,
