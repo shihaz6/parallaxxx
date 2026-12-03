@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     # Each research step has its own provider and model.
-    # Providers: "anthropic", "openrouter" or "groq".
+    # Providers: "openrouter" or "groq".
     # Planner: query planning and coverage checks (structured, short outputs).
     planner_provider: str = "groq"
     planner_model: str = "openai/gpt-oss-120b"
@@ -17,7 +17,6 @@ class Settings(BaseSettings):
     writer_provider: str = "openrouter"
     writer_model: str = "deepseek/deepseek-v4.1-flash"
 
-    anthropic_api_key: str = ""
     openrouter_api_key: str = ""
     groq_api_key: str = ""
 
