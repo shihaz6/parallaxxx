@@ -40,7 +40,17 @@ def get_search_provider() -> SearchProvider:
 @lru_cache
 def get_llm() -> ResearchLLM:
     settings = get_settings()
-    return ResearchLLM(api_key=settings.anthropic_api_key, model=settings.research_model)
+    if settings.llm_provider.lower() == "openrouter":
+        return ResearchLLM(
+            api_key=settings.openrouter_api_key,
+            model=settings.openrouter_model,
+            provider="openrouter",
+        )
+    return ResearchLLM(
+        api_key=settings.anthropic_api_key,
+        model=settings.research_model,
+        provider="anthropic",
+    )
 
 
 @lru_cache
