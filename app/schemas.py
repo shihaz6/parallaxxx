@@ -21,6 +21,13 @@ class Source(BaseModel):
     title: str
     url: str
     snippet: str = ""
+    # Cleaned page text. Internal only: kept out of API responses.
+    content: str = Field(default="", exclude=True)
+
+    @property
+    def text(self) -> str:
+        """The best text available for this source: page content, else the snippet."""
+        return self.content or self.snippet
 
 
 class ResearchJob(BaseModel):
