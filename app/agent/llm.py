@@ -25,6 +25,19 @@ class CoverageAssessment:
     follow_up_queries: list[str] = field(default_factory=list)
 
 
+@dataclass
+class VerificationResult:
+    """The writer model's check of a report against its sources."""
+
+    agrees: bool
+    issues: list[str] = field(default_factory=list)
+
+
+VERIFIER_SYSTEM = (
+    "You are a strict fact checker. Compare a report against the numbered sources. "
+    "A claim agrees only if a source explicitly supports it. Return only a JSON object."
+)
+
 PLANNER_SYSTEM = (
     "You plan web research. Given a research question, return a JSON array of "
     "distinct, specific web search queries that together would answer it. "
@@ -95,10 +108,39 @@ class ResearchLLM:
             follow_up_queries=follow_ups[:max_follow_ups],
         )
 
-    async def write_report(self, question: str, sources: list[Source]) -> str:
+    async def write_report(
+        self,
+        question: str,
+        sources: list[Source],
+        revision_notes: list[str] | None = None,
+    ) -> str:
         prompt = f"Research question: {question}\n\nSources:\n{_format_sources(sources)}"
+        if revision_notes:
+            notes = "\n".join(f"- {note}" for note in revision_notes)
+            prompt += (
+                "\n\nA reviewer found these claims that the sources do not support. "
+                f"Rewrite the report so it only states what the sources support:\n{notes}"
+            )
         text = await self._call(self._writer, WRITER_SYSTEM, prompt, max_tokens=4000)
         return text.strip()
+
+    async def verify_report(
+        self, question: str, sources: list[Source], report: str
+    ) -> VerificationResult:
+        """Ask the writer model whether every claim in the report agrees with the sources."""
+        prompt = (
+            f"Research question: {question}\n\n"
+            f"Sources:\n{_format_sources(sources)}\n\n"
+            f"Report:\n{report}\n\n"
+            "Check each factual claim in the report against the sources. Return only a JSON "
+            "object: {\"agrees\": true or false, \"issues\": [short descriptions of any claim "
+            "the sources do not support or contradict]}. Use an empty issues array when it agrees."
+        )
+        text = await self._call(self._writer, VERIFIER_SYSTEM, prompt, max_tokens=1500)
+        data = _extract_json(text, "{", "}", dict, "Verifier")
+        issues = _clean_queries(data.get("issues", []))
+        agrees = bool(data.get("agrees", False)) and not issues
+        return VerificationResult(agrees=agrees, issues=issues)
 
     @staticmethod
     async def _call(backend: ChatBackend, system: str, prompt: str, max_tokens: int) -> str:
