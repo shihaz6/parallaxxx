@@ -1,4 +1,14 @@
-"""Runs one research job end to end: plan, search, dedupe, write."""
+"""Runs one research job end to end.
+
+The loop:
+1. Plan search queries for the question.
+2. Search them in parallel and merge the new sources (de-duplicated by URL).
+3. Ask the model whether the sources answer the question. If not, and rounds
+   remain, search again using the follow-up queries it proposes.
+4. Write the cited report from everything gathered.
+
+The loop stops after `max_research_rounds` rounds at most.
+"""
 
 import asyncio
 import logging
@@ -19,12 +29,16 @@ class ResearchRunner:
         llm: ResearchLLM,
         max_search_queries: int,
         max_results_per_query: int,
+        max_research_rounds: int,
     ) -> None:
+        if max_research_rounds < 1:
+            raise ValueError("max_research_rounds must be at least 1")
         self._store = store
         self._search = search
         self._llm = llm
         self._max_queries = max_search_queries
         self._max_results = max_results_per_query
+        self._max_rounds = max_research_rounds
 
     async def run(self, job_id: str) -> ResearchJob:
         job = self._store.get(job_id)
@@ -33,19 +47,50 @@ class ResearchRunner:
 
         self._store.update(job_id, status=JobStatus.RUNNING)
         try:
-            queries = await self._llm.plan_queries(job.query, self._max_queries)
-            self._store.update(job_id, search_queries=queries)
-
-            sources = await self._gather_sources(queries)
+            sources = await self._research(job_id, job.query)
             if not sources:
                 raise RuntimeError("No sources were found for this question")
-            self._store.update(job_id, sources=sources)
 
             report = await self._llm.write_report(job.query, sources)
             return self._store.update(job_id, status=JobStatus.COMPLETED, report=report)
-        except Exception as exc:  # the job should record any failure, not crash the worker
+        except Exception as exc:  # record any failure on the job instead of crashing the worker
             logger.exception("Research job %s failed", job_id)
             return self._store.update(job_id, status=JobStatus.FAILED, error=str(exc))
+
+    async def _research(self, job_id: str, question: str) -> list[Source]:
+        queries = await self._llm.plan_queries(question, self._max_queries)
+        all_queries: list[str] = []
+        sources: list[Source] = []
+
+        for round_number in range(1, self._max_rounds + 1):
+            all_queries.extend(queries)
+            found = await self._gather_sources(queries)
+            sources = _merge_sources(sources, found)
+            self._store.update(
+                job_id,
+                rounds=round_number,
+                search_queries=list(all_queries),
+                sources=sources,
+            )
+            logger.info(
+                "Job %s round %d: %d queries, %d total sources",
+                job_id,
+                round_number,
+                len(queries),
+                len(sources),
+            )
+
+            if round_number == self._max_rounds:
+                break
+
+            assessment = await self._llm.assess_coverage(
+                question, sources, all_queries, self._max_queries
+            )
+            if assessment.sufficient or not assessment.follow_up_queries:
+                break
+            queries = assessment.follow_up_queries
+
+        return sources
 
     async def _gather_sources(self, queries: list[str]) -> list[Source]:
         results = await asyncio.gather(
@@ -53,15 +98,22 @@ class ResearchRunner:
             return_exceptions=True,
         )
 
-        seen_urls: set[str] = set()
-        sources: list[Source] = []
+        found: list[Source] = []
         for query, result in zip(queries, results):
             if isinstance(result, BaseException):
                 # One failing query should not sink the whole job.
                 logger.warning("Search for %r failed: %s", query, result)
                 continue
-            for source in result:
-                if source.url not in seen_urls:
-                    seen_urls.add(source.url)
-                    sources.append(source)
-        return sources
+            found.extend(result)
+        return found
+
+
+def _merge_sources(existing: list[Source], new: list[Source]) -> list[Source]:
+    """Append sources whose URL has not been seen yet, keeping the original order."""
+    seen = {source.url for source in existing}
+    merged = list(existing)
+    for source in new:
+        if source.url not in seen:
+            seen.add(source.url)
+            merged.append(source)
+    return merged
