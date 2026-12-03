@@ -3,7 +3,7 @@
 FastAPI backend for a research agent. You submit a research question and the agent:
 
 1. Plans several web searches with Claude.
-2. Runs them on Google Programmable Search (Custom Search Engine) and de-duplicates the sources.
+2. Runs them on your self-hosted SearXNG instance and de-duplicates the sources.
 3. Asks Claude whether the sources answer the question. If not, it runs follow-up searches, for at most 3 rounds.
 4. Writes a cited Markdown report from everything it gathered.
 
@@ -56,8 +56,10 @@ Tests use fake search and LLM clients, so they run offline and need no API keys.
 - Jobs are stored in memory and are lost when the server restarts. The store is
   behind `app/store.py`, so it can be replaced with a database.
 - Settings are read from environment variables or `.env`. See `.env.example`.
-- Search uses Google Programmable Search when `SEARCH_PROVIDER=google_cse`
-  (needs `GOOGLE_CSE_API_KEY` and `GOOGLE_CSE_ID`). Set `SEARCH_PROVIDER=tavily`
-  to use Tavily instead.
+- Search defaults to SearXNG (`SEARCH_PROVIDER=searxng`, set `SEARXNG_URL`). The
+  instance must allow JSON output: add `json` under `search.formats` in its
+  `settings.yml`, or the search fails with a clear error.
+- Google Programmable Search (`google_cse`) and Tavily (`tavily`) are still
+  available by setting `SEARCH_PROVIDER`.
 - The research loop is capped by `MAX_RESEARCH_ROUNDS` (default 3). Each job
   reports how many rounds it used in the `rounds` field.
