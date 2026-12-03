@@ -5,7 +5,7 @@ import asyncio
 from app.agent.llm import CoverageAssessment
 from app.agent.runner import ResearchRunner
 from app.schemas import JobStatus, Source
-from tests.conftest import FakeLLM, FakeSearch
+from tests.conftest import FakeLLM
 
 
 class FakeFetcher:
