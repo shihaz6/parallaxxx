@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     # Pages with fewer cleaned characters than this are retried in the browser
     browser_min_chars: int = 200
     browser_timeout_seconds: float = 15.0
+    # Optional path to a Chromium executable. Empty means use Playwright's bundled build.
+    browser_executable_path: str = ""
 
     cors_origins: str = "http://localhost:3000,http://localhost:5173"
 
