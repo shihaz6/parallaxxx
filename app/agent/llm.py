@@ -103,7 +103,7 @@ class ResearchLLM:
 
 def _format_sources(sources: list[Source]) -> str:
     return "\n\n".join(
-        f"[{i}] {source.title}\nURL: {source.url}\n{source.snippet}"
+        f"[{i}] {source.title}\nURL: {source.url}\n{source.text}"
         for i, source in enumerate(sources, start=1)
     )
 
