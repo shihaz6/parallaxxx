@@ -61,6 +61,12 @@ Tests use fake search and LLM clients, so they run offline and need no API keys.
   `settings.yml`, or the search fails with a clear error.
 - Google Programmable Search (`google_cse`) and Tavily (`tavily`) are still
   available by setting `SEARCH_PROVIDER`.
+- Pages that plain HTTP cannot read well (JavaScript-rendered, blocked, or with
+  under `BROWSER_MIN_CHARS` of text) are retried in headless Chromium through
+  Playwright. Install the browsers once with:
+  `playwright install chromium chromium-headless-shell`
+  If Chromium is missing, the fallback is turned off with a log warning and
+  pages use plain fetching and snippets. Set `BROWSER_FALLBACK_ENABLED=false` to disable it.
 - Pages are fetched only over HTTP(S) and only when they return HTML. Each page
   has a timeout (`PAGE_FETCH_TIMEOUT_SECONDS`) and its cleaned text is capped at
   `MAX_PAGE_CHARS`. Page text is used for the report and is not returned by the API.
