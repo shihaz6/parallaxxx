@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     max_results_per_query: int = 5
     max_research_rounds: int = 3
 
+    # Page fetching: cleaned text is capped per page; fetches time out after this many seconds
+    max_page_chars: int = 6000
+    page_fetch_timeout_seconds: float = 10.0
+
     cors_origins: str = "http://localhost:3000,http://localhost:5173"
 
     @property
