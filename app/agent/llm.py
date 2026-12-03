@@ -4,6 +4,7 @@ import json
 import re
 from dataclasses import dataclass, field
 
+import httpx
 from anthropic import AsyncAnthropic
 
 from app.schemas import Source
@@ -43,14 +44,45 @@ WRITER_SYSTEM = (
 )
 
 
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+
+
 class ResearchLLM:
-    def __init__(self, api_key: str, model: str, client: AsyncAnthropic | None = None) -> None:
-        if not api_key and client is None:
-            raise LLMError("ANTHROPIC_API_KEY is not set")
+    """Model calls for the research agent.
+
+    provider="anthropic" uses the Anthropic SDK. provider="openrouter" sends
+    the same requests to OpenRouter's OpenAI-compatible chat endpoint, which
+    lets you pick any model it hosts (for example DeepSeek).
+    """
+
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        client: AsyncAnthropic | None = None,
+        provider: str = "anthropic",
+        http_client: httpx.AsyncClient | None = None,
+    ) -> None:
+        provider = provider.lower()
+        if provider not in ("anthropic", "openrouter"):
+            raise LLMError(f"Unknown LLM provider {provider!r}")
+        if not api_key and client is None and http_client is None:
+            key_name = "OPENROUTER_API_KEY" if provider == "openrouter" else "ANTHROPIC_API_KEY"
+            raise LLMError(f"{key_name} is not set")
+
+        self._provider = provider
         self._model = model
-        self._client = client or AsyncAnthropic(api_key=api_key)
+        self._api_key = api_key
+        self._client = client
+        self._http = http_client
+        if provider == "anthropic" and self._client is None:
+            self._client = AsyncAnthropic(api_key=api_key)
+        if provider == "openrouter" and self._http is None:
+            self._http = httpx.AsyncClient(timeout=60.0)
 
     async def _complete(self, system: str, prompt: str, max_tokens: int) -> str:
+        if self._provider == "openrouter":
+            return await self._complete_openrouter(system, prompt, max_tokens)
         message = await self._client.messages.create(
             model=self._model,
             max_tokens=max_tokens,
@@ -58,6 +90,33 @@ class ResearchLLM:
             messages=[{"role": "user", "content": prompt}],
         )
         return "".join(block.text for block in message.content if block.type == "text")
+
+    async def _complete_openrouter(self, system: str, prompt: str, max_tokens: int) -> str:
+        try:
+            response = await self._http.post(
+                OPENROUTER_URL,
+                headers={
+                    "Authorization": f"Bearer {self._api_key}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": self._model,
+                    "max_tokens": max_tokens,
+                    "messages": [
+                        {"role": "system", "content": system},
+                        {"role": "user", "content": prompt},
+                    ],
+                },
+            )
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise LLMError(f"OpenRouter request failed: {exc}") from exc
+
+        try:
+            content = response.json()["choices"][0]["message"]["content"]
+        except (ValueError, KeyError, IndexError, TypeError) as exc:
+            raise LLMError("OpenRouter response had no message content") from exc
+        return content or ""
 
     async def plan_queries(self, question: str, max_queries: int) -> list[str]:
         prompt = (
