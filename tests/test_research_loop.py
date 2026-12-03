@@ -117,14 +117,21 @@ def test_sources_are_deduplicated_across_rounds(store):
 
 
 def test_job_fails_when_no_round_finds_sources(store):
-    llm = FakeLLM(assessments=[CoverageAssessment(sufficient=False, follow_up_queries=["q3"])])
+    llm = FakeLLM(
+        assessments=[
+            CoverageAssessment(sufficient=True, follow_up_queries=["q3"]),
+            CoverageAssessment(sufficient=True, follow_up_queries=["q4"]),
+        ]
+    )
     search = FakeSearch(results={})
 
     job = run_job(store, search, llm)
 
+    # An empty result set is not "sufficient", so the loop keeps going to the cap.
     assert job.status == JobStatus.FAILED
     assert job.error == "No sources were found for this question"
     assert job.rounds == 3
+    assert job.search_queries == ["query one", "query two", "q3", "q4"]
 
 
 def test_zero_round_cap_is_rejected(store, fake_search, fake_llm):
