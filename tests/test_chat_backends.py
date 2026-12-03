@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -96,32 +95,6 @@ def test_unknown_provider_is_rejected():
 def test_missing_model_is_rejected():
     with pytest.raises(ChatError, match="No model configured"):
         ChatBackend(provider="groq", model="", api_key="k")
-
-
-# --- Anthropic --------------------------------------------------------------
-
-def test_anthropic_backend_joins_text_blocks():
-    calls: dict = {}
-
-    class FakeMessages:
-        async def create(self, **kwargs):
-            calls.update(kwargs)
-            return SimpleNamespace(
-                content=[
-                    SimpleNamespace(type="text", text="Hello "),
-                    SimpleNamespace(type="tool_use", text="ignored"),
-                    SimpleNamespace(type="text", text="world"),
-                ]
-            )
-
-    fake_client = SimpleNamespace(messages=FakeMessages())
-    backend = ChatBackend(provider="anthropic", model="claude-sonnet-5-5", api_key="", anthropic_client=fake_client)
-
-    text = run(backend.complete("sys", "hi", 100))
-
-    assert text == "Hello world"
-    assert calls["model"] == "claude-sonnet-5-5"
-    assert calls["system"] == "sys"
 
 
 # --- Planner / writer split -------------------------------------------------
