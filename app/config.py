@@ -26,6 +26,12 @@ class Settings(BaseSettings):
     max_page_chars: int = 6000
     page_fetch_timeout_seconds: float = 10.0
 
+    # Headless browser fallback for pages the plain fetch cannot read
+    browser_fallback_enabled: bool = True
+    # Pages with fewer cleaned characters than this are retried in the browser
+    browser_min_chars: int = 200
+    browser_timeout_seconds: float = 15.0
+
     cors_origins: str = "http://localhost:3000,http://localhost:5173"
 
     @property
