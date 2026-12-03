@@ -64,14 +64,22 @@ class ResearchLLM:
 
 
 def _parse_json_array(text: str) -> list:
-    """Extract the first JSON array from model output."""
-    match = re.search(r"\[.*\]", text, re.DOTALL)
-    if not match:
-        raise LLMError("Planner output did not contain a JSON array")
+    """Parse the planner output as a JSON array.
+
+    The whole output is tried first. Only if that fails is the first
+    bracketed span pulled out, to handle prose or code fences around the array.
+    """
+    stripped = text.strip()
     try:
-        value = json.loads(match.group(0))
-    except json.JSONDecodeError as exc:
-        raise LLMError(f"Planner output was not valid JSON: {exc}") from exc
+        value = json.loads(stripped)
+    except json.JSONDecodeError:
+        match = re.search(r"\[.*\]", stripped, re.DOTALL)
+        if not match:
+            raise LLMError("Planner output did not contain a JSON array") from None
+        try:
+            value = json.loads(match.group(0))
+        except json.JSONDecodeError as exc:
+            raise LLMError(f"Planner output was not valid JSON: {exc}") from exc
     if not isinstance(value, list):
         raise LLMError("Planner output was not a JSON array")
     return value
