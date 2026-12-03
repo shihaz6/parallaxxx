@@ -79,7 +79,8 @@ class ResearchLLM:
         prompt = (
             f"Research question: {question}\n\n"
             f"Queries already run: {json.dumps(queries_run)}\n\n"
-            f"Sources gathered so far:\n{_format_sources(sources) or '(none)'}\n\n"
+            # Excerpts only: the planner runs on providers with small request limits.
+            f"Sources gathered so far:\n{_format_sources(sources, COVERAGE_EXCERPT_CHARS) or '(none)'}\n\n"
             f"Return at most {max_follow_ups} follow_up_queries."
         )
         text = await self._call(self._planner, COVERAGE_SYSTEM, prompt, max_tokens=500)
@@ -107,9 +108,16 @@ class ResearchLLM:
             raise LLMError(str(exc)) from exc
 
 
-def _format_sources(sources: list[Source]) -> str:
+COVERAGE_EXCERPT_CHARS = 400
+
+
+def _format_sources(sources: list[Source], max_chars: int | None = None) -> str:
+    def body(source: Source) -> str:
+        text = source.text
+        return text if max_chars is None else text[:max_chars]
+
     return "\n\n".join(
-        f"[{i}] {source.title}\nURL: {source.url}\n{source.text}"
+        f"[{i}] {source.title}\nURL: {source.url}\n{body(source)}"
         for i, source in enumerate(sources, start=1)
     )
 
