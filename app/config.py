@@ -11,10 +11,15 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     research_model: str = "claude-sonnet-5-5"
 
+    # Search provider: "google_cse" (Google Programmable Search) or "tavily"
+    search_provider: str = "google_cse"
+    google_cse_api_key: str = ""
+    google_cse_id: str = ""
     tavily_api_key: str = ""
 
     max_search_queries: int = 4
     max_results_per_query: int = 5
+    max_research_rounds: int = 3
 
     cors_origins: str = "http://localhost:3000,http://localhost:5173"
 
