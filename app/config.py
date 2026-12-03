@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     max_search_queries: int = 4
     max_results_per_query: int = 5
     max_research_rounds: int = 3
+    # How many times the report may be rewritten after the verifier finds unsupported claims
+    max_report_revisions: int = 2
 
     # Page fetching: cleaned text is capped per page; fetches time out after this many seconds
     max_page_chars: int = 6000
