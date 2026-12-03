@@ -19,6 +19,48 @@ class SearchProvider(Protocol):
     async def search(self, query: str, max_results: int) -> list[Source]: ...
 
 
+class SearXNGSearch:
+    """Self-hosted SearXNG metasearch instance, queried through its JSON API.
+
+    The instance must allow the `json` output format (`search.formats` in its
+    settings.yml includes `json`).
+    """
+
+    def __init__(self, base_url: str, client: httpx.AsyncClient | None = None) -> None:
+        if not base_url:
+            raise SearchError("SEARXNG_URL is not set")
+        self._search_url = base_url.rstrip("/") + "/search"
+        self._client = client or httpx.AsyncClient(timeout=20.0)
+
+    async def search(self, query: str, max_results: int) -> list[Source]:
+        try:
+            response = await self._client.get(
+                self._search_url,
+                params={"q": query, "format": "json"},
+                headers={"Accept": "application/json"},
+            )
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise SearchError(f"SearXNG search failed for {query!r}: {exc}") from exc
+
+        try:
+            results = response.json().get("results", [])
+        except ValueError as exc:
+            raise SearchError(
+                "SearXNG did not return JSON; enable 'json' in search.formats"
+            ) from exc
+
+        return [
+            Source(
+                title=item.get("title") or item.get("url", ""),
+                url=item.get("url", ""),
+                snippet=(item.get("content") or "")[:1000],
+            )
+            for item in results[:max_results]
+            if item.get("url")
+        ]
+
+
 class GoogleCSESearch:
     """Google Programmable Search (Custom Search Engine) JSON API."""
 
