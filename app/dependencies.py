@@ -54,7 +54,10 @@ def get_browser_fetcher() -> BrowserFetcher | None:
     settings = get_settings()
     if not settings.browser_fallback_enabled:
         return None
-    return BrowserFetcher(timeout_seconds=settings.browser_timeout_seconds)
+    return BrowserFetcher(
+        timeout_seconds=settings.browser_timeout_seconds,
+        executable_path=settings.browser_executable_path or None,
+    )
 
 
 def get_research_runner() -> ResearchRunner:
