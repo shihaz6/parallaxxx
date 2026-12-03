@@ -3,7 +3,7 @@
 FastAPI backend for a research agent. You submit a research question and the agent:
 
 1. Plans several web searches with Claude.
-2. Runs them on your self-hosted SearXNG instance and de-duplicates the sources.
+2. Runs them on your self-hosted SearXNG instance, de-duplicates the sources, and fetches each page. The HTML is cleaned down to its main text. A page that fails to load keeps its search snippet.
 3. Asks Claude whether the sources answer the question. If not, it runs follow-up searches, for at most 3 rounds.
 4. Writes a cited Markdown report from everything it gathered.
 
@@ -61,5 +61,8 @@ Tests use fake search and LLM clients, so they run offline and need no API keys.
   `settings.yml`, or the search fails with a clear error.
 - Google Programmable Search (`google_cse`) and Tavily (`tavily`) are still
   available by setting `SEARCH_PROVIDER`.
+- Pages are fetched only over HTTP(S) and only when they return HTML. Each page
+  has a timeout (`PAGE_FETCH_TIMEOUT_SECONDS`) and its cleaned text is capped at
+  `MAX_PAGE_CHARS`. Page text is used for the report and is not returned by the API.
 - The research loop is capped by `MAX_RESEARCH_ROUNDS` (default 3). Each job
   reports how many rounds it used in the `rounds` field.
