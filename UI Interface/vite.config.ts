@@ -12,6 +12,11 @@ export default defineConfig(({ mode }) => {
   // .figma/make/deploy-preview passes `--mode development` for cached-preview builds.
   const emitSourcemaps = mode === 'development'
 
+  // The research backend (uvicorn app.main:app). /api and /health are proxied to it
+  // during `vite` and `vite preview`, so the browser never makes cross-origin calls.
+  const apiProxyTarget = process.env.API_PROXY_TARGET || 'http://localhost:8000'
+  const apiProxy = { '/api': { target: apiProxyTarget, changeOrigin: true }, '/health': { target: apiProxyTarget, changeOrigin: true } }
+
   return {
     base: process.env.FIGMA_PUBLIC_URL ? `${process.env.FIGMA_PUBLIC_URL}/` : '/',
     build: {
@@ -42,10 +47,12 @@ react(),
       watch: {
         ignored: ['**/.figma/**'],
       },
+      proxy: apiProxy,
     },
     preview: {
       host: process.env.FIGMA_DEV_SERVER_HOST || '0.0.0.0',
       port: parseInt(process.env.PORT || '8443'),
+      proxy: apiProxy,
     },
   }
 })
