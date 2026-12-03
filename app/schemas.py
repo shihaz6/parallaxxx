@@ -40,6 +40,10 @@ class ResearchJob(BaseModel):
     search_queries: list[str] = []
     sources: list[Source] = []
     report: str | None = None
+    # True when the final report agrees with its sources, False when issues remain
+    # after the revision cap, None when verification did not run.
+    verified: bool | None = None
+    verification_issues: list[str] = []
     error: str | None = None
 
 
