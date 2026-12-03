@@ -6,6 +6,7 @@ Routes depend on these functions, so tests can replace them with
 
 from functools import lru_cache
 
+from app.agent.browser import BrowserFetcher
 from app.agent.fetcher import PageFetcher
 from app.agent.llm import ResearchLLM
 from app.agent.runner import ResearchRunner
@@ -48,6 +49,14 @@ def get_page_fetcher() -> PageFetcher:
     return PageFetcher(timeout_seconds=settings.page_fetch_timeout_seconds)
 
 
+@lru_cache
+def get_browser_fetcher() -> BrowserFetcher | None:
+    settings = get_settings()
+    if not settings.browser_fallback_enabled:
+        return None
+    return BrowserFetcher(timeout_seconds=settings.browser_timeout_seconds)
+
+
 def get_research_runner() -> ResearchRunner:
     settings = get_settings()
     return ResearchRunner(
@@ -59,6 +68,8 @@ def get_research_runner() -> ResearchRunner:
         max_research_rounds=settings.max_research_rounds,
         page_fetcher=get_page_fetcher(),
         max_page_chars=settings.max_page_chars,
+        browser_fetcher=get_browser_fetcher(),
+        browser_min_chars=settings.browser_min_chars,
     )
 
 
