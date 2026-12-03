@@ -10,6 +10,7 @@ import sys
 import pytest
 
 from app.agent.browser import BrowserFetcher
+from app.config import get_settings
 
 
 def test_non_http_url_is_skipped_without_starting_a_browser():
@@ -50,7 +51,11 @@ def test_fetch_many_returns_a_result_per_url(monkeypatch):
 
 
 def test_loads_a_real_page_when_chromium_is_available():
-    fetcher = BrowserFetcher(timeout_seconds=30)
+    settings = get_settings()
+    fetcher = BrowserFetcher(
+        timeout_seconds=30,
+        executable_path=settings.browser_executable_path or None,
+    )
 
     try:
         html = asyncio.run(fetcher.fetch("https://example.com"))
