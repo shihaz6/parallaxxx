@@ -15,6 +15,7 @@ The loop stops after `max_research_rounds` rounds at most.
 import asyncio
 import logging
 
+from app.agent.browser import BrowserFetcher
 from app.agent.cleaner import html_to_text
 from app.agent.fetcher import PageFetcher
 from app.agent.llm import ResearchLLM
@@ -36,6 +37,8 @@ class ResearchRunner:
         max_research_rounds: int,
         page_fetcher: PageFetcher | None = None,
         max_page_chars: int = 6000,
+        browser_fetcher: BrowserFetcher | None = None,
+        browser_min_chars: int = 200,
     ) -> None:
         if max_research_rounds < 1:
             raise ValueError("max_research_rounds must be at least 1")
@@ -47,6 +50,8 @@ class ResearchRunner:
         self._max_rounds = max_research_rounds
         self._fetcher = page_fetcher
         self._max_page_chars = max_page_chars
+        self._browser = browser_fetcher
+        self._browser_min_chars = browser_min_chars
 
     async def run(self, job_id: str) -> ResearchJob:
         job = self._store.get(job_id)
@@ -136,6 +141,18 @@ class ResearchRunner:
             for url, html in pages.items()
             if html
         }
+
+        # Pages with little readable text (JavaScript-rendered, or blocked) get a browser attempt.
+        thin = [url for url in to_fetch if len(cleaned.get(url, "")) < self._browser_min_chars]
+        if self._browser is not None and thin:
+            rendered = await self._browser.fetch_many(thin)
+            for url, html in rendered.items():
+                if not html:
+                    continue
+                text = html_to_text(html, self._max_page_chars)
+                if len(text) > len(cleaned.get(url, "")):
+                    cleaned[url] = text
+
         return [
             source.model_copy(update={"content": cleaned[source.url]})
             if cleaned.get(source.url)
