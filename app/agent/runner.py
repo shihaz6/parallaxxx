@@ -3,9 +3,11 @@
 The loop:
 1. Plan search queries for the question.
 2. Search them in parallel and merge the new sources (de-duplicated by URL).
-3. Ask the model whether the sources answer the question. If not, and rounds
+3. Fetch and clean the pages for sources not yet read in this job. A source
+   whose page cannot be fetched or cleaned keeps its search snippet.
+4. Ask the model whether the sources answer the question. If not, and rounds
    remain, search again using the follow-up queries it proposes.
-4. Write the cited report from everything gathered.
+5. Write the cited report from everything gathered.
 
 The loop stops after `max_research_rounds` rounds at most.
 """
@@ -13,6 +15,8 @@ The loop stops after `max_research_rounds` rounds at most.
 import asyncio
 import logging
 
+from app.agent.cleaner import html_to_text
+from app.agent.fetcher import PageFetcher
 from app.agent.llm import ResearchLLM
 from app.agent.search import SearchProvider
 from app.schemas import JobStatus, ResearchJob, Source
@@ -30,6 +34,8 @@ class ResearchRunner:
         max_search_queries: int,
         max_results_per_query: int,
         max_research_rounds: int,
+        page_fetcher: PageFetcher | None = None,
+        max_page_chars: int = 6000,
     ) -> None:
         if max_research_rounds < 1:
             raise ValueError("max_research_rounds must be at least 1")
@@ -39,6 +45,8 @@ class ResearchRunner:
         self._max_queries = max_search_queries
         self._max_results = max_results_per_query
         self._max_rounds = max_research_rounds
+        self._fetcher = page_fetcher
+        self._max_page_chars = max_page_chars
 
     async def run(self, job_id: str) -> ResearchJob:
         job = self._store.get(job_id)
@@ -61,11 +69,13 @@ class ResearchRunner:
         queries = await self._llm.plan_queries(question, self._max_queries)
         all_queries: list[str] = []
         sources: list[Source] = []
+        fetched_urls: set[str] = set()
 
         for round_number in range(1, self._max_rounds + 1):
             all_queries.extend(queries)
             found = await self._gather_sources(queries)
             sources = _merge_sources(sources, found)
+            sources = await self._enrich_with_pages(sources, fetched_urls)
             self._store.update(
                 job_id,
                 rounds=round_number,
@@ -107,6 +117,31 @@ class ResearchRunner:
                 continue
             found.extend(result)
         return found
+
+    async def _enrich_with_pages(
+        self, sources: list[Source], fetched_urls: set[str]
+    ) -> list[Source]:
+        """Fetch and clean pages for sources not yet attempted in this job."""
+        if self._fetcher is None:
+            return sources
+
+        to_fetch = [s.url for s in sources if s.url not in fetched_urls]
+        if not to_fetch:
+            return sources
+        fetched_urls.update(to_fetch)
+
+        pages = await self._fetcher.fetch_many(to_fetch)
+        cleaned = {
+            url: html_to_text(html, self._max_page_chars)
+            for url, html in pages.items()
+            if html
+        }
+        return [
+            source.model_copy(update={"content": cleaned[source.url]})
+            if cleaned.get(source.url)
+            else source
+            for source in sources
+        ]
 
 
 def _merge_sources(existing: list[Source], new: list[Source]) -> list[Source]:
