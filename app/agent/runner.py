@@ -86,7 +86,8 @@ class ResearchRunner:
             assessment = await self._llm.assess_coverage(
                 question, sources, all_queries, self._max_queries
             )
-            if assessment.sufficient or not assessment.follow_up_queries:
+            # "Sufficient" only counts once there is something to write from.
+            if (assessment.sufficient and sources) or not assessment.follow_up_queries:
                 break
             queries = assessment.follow_up_queries
 
