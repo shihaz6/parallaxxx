@@ -13,7 +13,7 @@ FastAPI backend for a research agent. You submit a research question and the age
 python -m venv .venv
 .venv\Scripts\activate          # Windows (use source .venv/bin/activate on macOS/Linux)
 pip install -r requirements.txt
-cp .env.example .env            # then fill in ANTHROPIC_API_KEY and TAVILY_API_KEY
+cp .env.example .env            # then fill in OPENROUTER_API_KEY and GROQ_API_KEY
 ```
 
 ## Run
@@ -71,7 +71,7 @@ Tests use fake search and LLM clients, so they run offline and need no API keys.
   planning and coverage checks) defaults to Groq `openai/gpt-oss-120b`, set with
   `PLANNER_PROVIDER` and `PLANNER_MODEL`. The writer defaults to OpenRouter
   `deepseek/deepseek-v4.1-flash`, set with `WRITER_PROVIDER` and `WRITER_MODEL`.
-  Providers are `anthropic`, `openrouter` or `groq`, and each needs its matching
+  Providers are `openrouter` or `groq`, and each needs its matching
   `*_API_KEY`. The OpenRouter DeepSeek model is paid, not free.
 - Pages are fetched only over HTTP(S) and only when they return HTML. Each page
   has a timeout (`PAGE_FETCH_TIMEOUT_SECONDS`) and its cleaned text is capped at
