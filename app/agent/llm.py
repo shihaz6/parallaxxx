@@ -102,6 +102,9 @@ class ResearchLLM:
                 json={
                     "model": self._model,
                     "max_tokens": max_tokens,
+                    # Reasoning models otherwise spend the whole max_tokens budget on hidden
+                    # reasoning and return empty content. These tasks don't need it.
+                    "reasoning": {"enabled": False},
                     "messages": [
                         {"role": "system", "content": system},
                         {"role": "user", "content": prompt},
