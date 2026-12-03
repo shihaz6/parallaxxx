@@ -8,13 +8,18 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    # LLM provider: "anthropic" (direct) or "openrouter" (OpenAI-compatible gateway)
-    llm_provider: str = "anthropic"
-    anthropic_api_key: str = ""
-    research_model: str = "claude-sonnet-5-5"
+    # Each research step has its own provider and model.
+    # Providers: "anthropic", "openrouter" or "groq".
+    # Planner: query planning and coverage checks (structured, short outputs).
+    planner_provider: str = "groq"
+    planner_model: str = "openai/gpt-oss-120b"
+    # Writer: the final cited report.
+    writer_provider: str = "openrouter"
+    writer_model: str = "deepseek/deepseek-v4.1-flash"
 
+    anthropic_api_key: str = ""
     openrouter_api_key: str = ""
-    openrouter_model: str = "deepseek/deepseek-v4.1-flash"
+    groq_api_key: str = ""
 
     # Search provider: "searxng" (self-hosted), "google_cse" or "tavily"
     search_provider: str = "searxng"
