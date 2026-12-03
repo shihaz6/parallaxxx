@@ -1,15 +1,13 @@
 """Chat model backends. Each research step (planner, writer) gets its own backend.
 
-Supported providers:
-- anthropic:  Anthropic Messages API (Claude models)
-- openrouter: OpenRouter's OpenAI-compatible endpoint (many hosted models)
-- groq:       Groq's OpenAI-compatible endpoint (e.g. openai/gpt-oss-120b)
+Supported providers are OpenAI-compatible endpoints:
+- openrouter: OpenRouter (many hosted models, e.g. DeepSeek)
+- groq:       Groq (e.g. openai/gpt-oss-120b)
 """
 
 import httpx
-from anthropic import AsyncAnthropic
 
-PROVIDERS = ("anthropic", "openrouter", "groq")
+PROVIDERS = ("openrouter", "groq")
 
 OPENAI_COMPATIBLE_BASE_URLS = {
     "openrouter": "https://openrouter.ai/api/v1",
@@ -17,7 +15,6 @@ OPENAI_COMPATIBLE_BASE_URLS = {
 }
 
 API_KEY_NAMES = {
-    "anthropic": "ANTHROPIC_API_KEY",
     "openrouter": "OPENROUTER_API_KEY",
     "groq": "GROQ_API_KEY",
 }
@@ -47,39 +44,22 @@ class ChatBackend:
         model: str,
         api_key: str,
         http_client: httpx.AsyncClient | None = None,
-        anthropic_client: AsyncAnthropic | None = None,
     ) -> None:
         provider = provider.lower()
         if provider not in PROVIDERS:
             raise ChatError(f"Unknown LLM provider {provider!r}")
         if not model:
             raise ChatError(f"No model configured for provider {provider!r}")
-        if not api_key and anthropic_client is None and http_client is None:
+        if not api_key and http_client is None:
             raise ChatError(f"{API_KEY_NAMES[provider]} is not set")
 
         self.provider = provider
         self.model = model
         self._api_key = api_key
-        self._anthropic = None
-        self._http = http_client
-        if provider == "anthropic":
-            self._anthropic = anthropic_client or AsyncAnthropic(api_key=api_key)
-        elif self._http is None:
-            self._http = httpx.AsyncClient(timeout=120.0)
+        self._http = http_client or httpx.AsyncClient(timeout=120.0)
 
     async def complete(self, system: str, prompt: str, max_tokens: int) -> str:
-        if self.provider == "anthropic":
-            return await self._complete_anthropic(system, prompt, max_tokens)
         return await self._complete_openai_compatible(system, prompt, max_tokens)
-
-    async def _complete_anthropic(self, system: str, prompt: str, max_tokens: int) -> str:
-        message = await self._anthropic.messages.create(
-            model=self.model,
-            max_tokens=max_tokens,
-            system=system,
-            messages=[{"role": "user", "content": prompt}],
-        )
-        return "".join(block.text for block in message.content if block.type == "text")
 
     async def _complete_openai_compatible(self, system: str, prompt: str, max_tokens: int) -> str:
         url = OPENAI_COMPATIBLE_BASE_URLS[self.provider] + "/chat/completions"
