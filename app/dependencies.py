@@ -91,6 +91,7 @@ def get_research_runner() -> ResearchRunner:
         max_page_chars=settings.max_page_chars,
         browser_fetcher=get_browser_fetcher(),
         browser_min_chars=settings.browser_min_chars,
+        max_report_revisions=settings.max_report_revisions,
     )
 
 
