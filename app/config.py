@@ -8,8 +8,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    # LLM provider: "anthropic" (direct) or "openrouter" (OpenAI-compatible gateway)
+    llm_provider: str = "anthropic"
     anthropic_api_key: str = ""
     research_model: str = "claude-sonnet-5-5"
+
+    openrouter_api_key: str = ""
+    openrouter_model: str = "deepseek/deepseek-v4.1-flash"
 
     # Search provider: "searxng" (self-hosted), "google_cse" or "tavily"
     search_provider: str = "searxng"
