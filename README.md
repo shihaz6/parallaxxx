@@ -1,8 +1,11 @@
 # parallaxxx
 
-FastAPI backend for a research agent. You submit a research question, the agent
-plans several web searches with Claude, gathers and de-duplicates the sources,
-then writes a cited Markdown report.
+FastAPI backend for a research agent. You submit a research question and the agent:
+
+1. Plans several web searches with Claude.
+2. Runs them on Google Programmable Search (Custom Search Engine) and de-duplicates the sources.
+3. Asks Claude whether the sources answer the question. If not, it runs follow-up searches, for at most 3 rounds.
+4. Writes a cited Markdown report from everything it gathered.
 
 ## Setup
 
@@ -53,3 +56,8 @@ Tests use fake search and LLM clients, so they run offline and need no API keys.
 - Jobs are stored in memory and are lost when the server restarts. The store is
   behind `app/store.py`, so it can be replaced with a database.
 - Settings are read from environment variables or `.env`. See `.env.example`.
+- Search uses Google Programmable Search when `SEARCH_PROVIDER=google_cse`
+  (needs `GOOGLE_CSE_API_KEY` and `GOOGLE_CSE_ID`). Set `SEARCH_PROVIDER=tavily`
+  to use Tavily instead.
+- The research loop is capped by `MAX_RESEARCH_ROUNDS` (default 3). Each job
+  reports how many rounds it used in the `rounds` field.
