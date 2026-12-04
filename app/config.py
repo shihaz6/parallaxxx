@@ -48,6 +48,12 @@ class Settings(BaseSettings):
     # Longest text kept per document before selecting passages. Longer documents are
     # shortened to the passages most relevant to the question (needs VOYAGE_API_KEY).
     max_document_chars: int = 100_000
+
+    # Audio briefing: the report read aloud through Groq's Orpheus speech model (uses GROQ_API_KEY).
+    # Groq bills per character, so the briefing is capped to keep each one cheap.
+    speech_model: str = "canopylabs/orpheus-v1-english"
+    speech_voice: str = "troy"
+    briefing_max_chars: int = 3000
     # Most sources kept per job. With embeddings, the ones most relevant to the question are kept.
     max_sources_per_job: int = 30
     # Image and video results returned per job (each type separately). They are shown in the output only.
