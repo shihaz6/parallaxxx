@@ -158,7 +158,7 @@ def test_store_never_drops_active_jobs():
 def test_api_key_is_required_when_configured(client, monkeypatch):
     import app.auth as auth
 
-    monkeypatch.setattr(auth, "get_settings", lambda: SimpleNamespace(api_key="s3cret-key"))
+    monkeypatch.setattr(auth, "get_settings", lambda: SimpleNamespace(api_key="s3cret-key", api_keys=""))
 
     assert client.get("/api/research").status_code == 401
     assert client.get("/api/research", headers={"X-API-Key": "wrong"}).status_code == 401
@@ -168,7 +168,7 @@ def test_api_key_is_required_when_configured(client, monkeypatch):
 def test_no_api_key_check_when_not_configured(client, monkeypatch):
     import app.auth as auth
 
-    monkeypatch.setattr(auth, "get_settings", lambda: SimpleNamespace(api_key=""))
+    monkeypatch.setattr(auth, "get_settings", lambda: SimpleNamespace(api_key="", api_keys=""))
 
     assert client.get("/api/research").status_code == 200
 
@@ -176,6 +176,6 @@ def test_no_api_key_check_when_not_configured(client, monkeypatch):
 def test_health_stays_open_when_api_key_is_configured(client, monkeypatch):
     import app.auth as auth
 
-    monkeypatch.setattr(auth, "get_settings", lambda: SimpleNamespace(api_key="s3cret-key"))
+    monkeypatch.setattr(auth, "get_settings", lambda: SimpleNamespace(api_key="s3cret-key", api_keys=""))
 
     assert client.get("/health").status_code == 200
