@@ -12,6 +12,7 @@ import math
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 
 from app.agent.runner import ResearchRunner
+from app.auth import require_api_key
 from app.dependencies import (
     get_concurrency_limit,
     get_job_store,
@@ -22,7 +23,7 @@ from app.ratelimit import SlidingWindowLimiter
 from app.schemas import JobStatus, ResearchJob, ResearchJobSummary, ResearchRequest
 from app.store import JobStore
 
-router = APIRouter(prefix="/api/research", tags=["research"])
+router = APIRouter(prefix="/api/research", tags=["research"], dependencies=[Depends(require_api_key)])
 
 
 def enforce_rate_limit(
