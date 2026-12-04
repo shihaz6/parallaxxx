@@ -1,4 +1,15 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import {
+  Children,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
 import ReactMarkdown from 'react-markdown'
 import {
   ApiError,
@@ -10,6 +21,7 @@ import {
   type MediaItem,
   type ResearchJob,
   type ResearchJobSummary,
+  type Source,
 } from './api'
 
 const POLL_INTERVAL_MS = 2000
@@ -72,12 +84,124 @@ function Notice({ tone, children }: { tone: 'error' | 'info'; children: ReactNod
   )
 }
 
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return url
+  }
+}
+
+// Lets citation markers in the report open the preview for their source.
+const CitationContext = createContext<{ sources: Source[]; open: (number: number) => void }>({
+  sources: [],
+  open: () => {},
+})
+
+function CitationProvider({ sources, children }: { sources: Source[]; children: ReactNode }) {
+  const [current, setCurrent] = useState<number | null>(null)
+  const open = useCallback((number: number) => setCurrent(number), [])
+  const value = useMemo(() => ({ sources, open }), [sources, open])
+  const source = current === null ? undefined : sources[current - 1]
+  return (
+    <CitationContext.Provider value={value}>
+      {children}
+      {current !== null && source && (
+        <SourceDialog number={current} source={source} onClose={() => setCurrent(null)} />
+      )}
+    </CitationContext.Provider>
+  )
+}
+
+function SourceDialog({ number, source, onClose }: { number: number; source: Source; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+
+  // Escape closes a modal dialog natively and fires onClose. Removing the dialog on unmount
+  // is enough cleanup, so no close() call here (StrictMode runs effects twice).
+  useEffect(() => {
+    ref.current?.showModal()
+  }, [])
+
+  return (
+    <dialog
+      ref={ref}
+      onClose={onClose}
+      aria-labelledby="source-dialog-title"
+      className={`${box} m-auto w-[min(90vw,34rem)] p-0 text-[#222822] shadow-xl backdrop:bg-black/30`}
+    >
+      <div className="p-6">
+        <div className="flex items-start justify-between gap-4">
+          <span className="text-xs font-semibold tracking-[.14em] text-[#385744]">SOURCE {number}</span>
+          <button
+            type="button"
+            onClick={() => ref.current?.close()}
+            className={`${focus} min-h-9 rounded-md px-3 text-sm font-semibold text-[#284f3c] hover:bg-[#eef0e7]`}
+          >
+            Close
+          </button>
+        </div>
+        <h2 id="source-dialog-title" className="mt-3 text-lg font-semibold leading-snug">
+          {source.title || source.url}
+        </h2>
+        <p className="mt-1 text-sm text-[#6b766b]">{hostOf(source.url)}</p>
+        <p className="mt-4 text-sm leading-6 text-[#333d34]">
+          {source.snippet || 'No preview text is available for this source.'}
+        </p>
+        <a
+          href={source.url}
+          target="_blank"
+          rel="noreferrer"
+          className={`${focus} mt-5 inline-block text-sm font-semibold text-[#284f3c] underline underline-offset-4`}
+        >
+          Open the source
+        </a>
+      </div>
+    </dialog>
+  )
+}
+
+const citationPattern = /\[(\d+)\]/g
+
+// Turns [1] or [2][3] in plain text into buttons. Numbers with no matching source stay as text.
+function CitedText({ text }: { text: string }) {
+  const { sources, open } = useContext(CitationContext)
+  const parts: ReactNode[] = []
+  let last = 0
+  for (const match of text.matchAll(citationPattern)) {
+    const number = Number(match[1])
+    if (number < 1 || number > sources.length) continue
+    const start = match.index ?? 0
+    if (start > last) parts.push(text.slice(last, start))
+    parts.push(
+      <button
+        key={`${start}-${number}`}
+        type="button"
+        onClick={() => open(number)}
+        aria-label={`Show source ${number}`}
+        className={`${focus} mx-0.5 rounded px-0.5 align-super text-[11px] font-semibold text-[#284f3c] hover:bg-[#eef0e7]`}
+      >
+        [{number}]
+      </button>,
+    )
+    last = start + match[0].length
+  }
+  if (last < text.length) parts.push(text.slice(last))
+  return <>{parts}</>
+}
+
+function withCitations(children: ReactNode): ReactNode {
+  return Children.map(children, (child) => (typeof child === 'string' ? <CitedText text={child} /> : child))
+}
+
 const markdownComponents = {
   h1: ({ children }: { children?: ReactNode }) => <h2 className="mt-6 font-serif text-3xl tracking-tight">{children}</h2>,
   h2: ({ children }: { children?: ReactNode }) => <h3 className="mt-6 font-serif text-2xl tracking-tight">{children}</h3>,
   h3: ({ children }: { children?: ReactNode }) => <h4 className="mt-5 text-lg font-semibold">{children}</h4>,
-  p: ({ children }: { children?: ReactNode }) => <p className="mt-3 text-[15px] leading-7 text-[#333d34]">{children}</p>,
+  p: ({ children }: { children?: ReactNode }) => (
+    <p className="mt-3 text-[15px] leading-7 text-[#333d34]">{withCitations(children)}</p>
+  ),
   ul: ({ children }: { children?: ReactNode }) => <ul className="mt-3 list-disc space-y-2 pl-6 text-[15px] leading-7">{children}</ul>,
+  li: ({ children }: { children?: ReactNode }) => <li>{withCitations(children)}</li>,
   ol: ({ children }: { children?: ReactNode }) => <ol className="mt-3 list-decimal space-y-2 pl-6 text-[15px] leading-7">{children}</ol>,
   a: ({ href, children }: { href?: string; children?: ReactNode }) => (
     <a
@@ -90,7 +214,7 @@ const markdownComponents = {
     </a>
   ),
   blockquote: ({ children }: { children?: ReactNode }) => (
-    <blockquote className="mt-4 border-l-3 border-[#9db79f] pl-4 text-[#4b584e]">{children}</blockquote>
+    <blockquote className="mt-4 border-l-3 border-[#9db79f] pl-4 text-[#4b584e]">{withCitations(children)}</blockquote>
   ),
   code: ({ children }: { children?: ReactNode }) => (
     <code className="rounded bg-[#eef0e7] px-1.5 py-0.5 font-mono text-[13px]">{children}</code>
@@ -128,9 +252,11 @@ function ReportView({ job }: { job: ResearchJob | null }) {
       <div className={`${box} mb-4 p-4 print:hidden`}>
         <BriefingPlayer key={job.id} jobId={job.id} />
       </div>
-      <article className={`${box} p-6 sm:p-8`}>
-        <ReactMarkdown components={markdownComponents}>{job.report}</ReactMarkdown>
-      </article>
+      <CitationProvider sources={job.sources}>
+        <article className={`${box} p-6 sm:p-8`}>
+          <ReactMarkdown components={markdownComponents}>{job.report}</ReactMarkdown>
+        </article>
+      </CitationProvider>
       {job.sources.length > 0 && (
         <ol className="mt-6 hidden list-decimal space-y-1 pl-6 text-sm print:block">
           {job.sources.map((source, index) => (
