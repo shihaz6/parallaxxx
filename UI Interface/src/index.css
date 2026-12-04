@@ -11,6 +11,18 @@
     outline-offset: 2px;
   }
 
+  @media print {
+    html,
+    body {
+      background: #fff !important;
+      color: #000 !important;
+    }
+
+    article {
+      box-shadow: none !important;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
