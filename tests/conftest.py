@@ -5,7 +5,8 @@ from fastapi.testclient import TestClient
 
 from app.agent.llm import CoverageAssessment
 from app.agent.runner import ResearchRunner
-from app.dependencies import get_job_store, get_research_runner
+from app.dependencies import get_job_store, get_rate_limiter, get_research_runner
+from app.ratelimit import SlidingWindowLimiter
 from app.main import app
 from app.schemas import Source
 from app.store import JobStore
@@ -122,6 +123,8 @@ def client(store, fake_search, fake_llm):
     )
     app.dependency_overrides[get_job_store] = lambda: store
     app.dependency_overrides[get_research_runner] = lambda: runner
+    # A fresh, unlimited limiter per test, so request counts never leak between tests.
+    app.dependency_overrides[get_rate_limiter] = lambda: SlidingWindowLimiter(0, 60)
     try:
         with TestClient(app) as test_client:
             yield test_client
