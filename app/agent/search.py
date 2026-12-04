@@ -4,6 +4,7 @@ from typing import Protocol
 
 import httpx
 
+from app.agent.retry import send_with_retry
 from app.schemas import Source
 
 TAVILY_URL = "https://api.tavily.com/search"
@@ -34,10 +35,12 @@ class SearXNGSearch:
 
     async def search(self, query: str, max_results: int) -> list[Source]:
         try:
-            response = await self._client.get(
-                self._search_url,
-                params={"q": query, "format": "json"},
-                headers={"Accept": "application/json"},
+            response = await send_with_retry(
+                lambda: self._client.get(
+                    self._search_url,
+                    params={"q": query, "format": "json"},
+                    headers={"Accept": "application/json"},
+                )
             )
             response.raise_for_status()
         except httpx.HTTPError as exc:
@@ -78,14 +81,16 @@ class GoogleCSESearch:
 
     async def search(self, query: str, max_results: int) -> list[Source]:
         try:
-            response = await self._client.get(
-                GOOGLE_CSE_URL,
-                params={
-                    "key": self._api_key,
-                    "cx": self._engine_id,
-                    "q": query,
-                    "num": min(max_results, GOOGLE_CSE_MAX_NUM),
-                },
+            response = await send_with_retry(
+                lambda: self._client.get(
+                    GOOGLE_CSE_URL,
+                    params={
+                        "key": self._api_key,
+                        "cx": self._engine_id,
+                        "q": query,
+                        "num": min(max_results, GOOGLE_CSE_MAX_NUM),
+                    },
+                )
             )
             response.raise_for_status()
         except httpx.HTTPError as exc:
@@ -112,14 +117,16 @@ class TavilySearch:
 
     async def search(self, query: str, max_results: int) -> list[Source]:
         try:
-            response = await self._client.post(
-                TAVILY_URL,
-                headers={"Authorization": f"Bearer {self._api_key}"},
-                json={
-                    "query": query,
-                    "max_results": max_results,
-                    "search_depth": "basic",
-                },
+            response = await send_with_retry(
+                lambda: self._client.post(
+                    TAVILY_URL,
+                    headers={"Authorization": f"Bearer {self._api_key}"},
+                    json={
+                        "query": query,
+                        "max_results": max_results,
+                        "search_depth": "basic",
+                    },
+                )
             )
             response.raise_for_status()
         except httpx.HTTPError as exc:
