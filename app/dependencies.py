@@ -8,6 +8,7 @@ from functools import lru_cache
 
 from app.agent.browser import BrowserFetcher
 from app.agent.cache import CachingSearch, TTLCache
+from app.agent.embeddings import VoyageEmbedder
 from app.agent.chat import ChatBackend
 from app.agent.fetcher import PageFetcher
 from app.agent.llm import ResearchLLM
@@ -103,6 +104,14 @@ def get_llm() -> ResearchLLM:
 
 
 @lru_cache
+def get_embedder() -> VoyageEmbedder | None:
+    settings = get_settings()
+    if not settings.voyage_api_key:
+        return None
+    return VoyageEmbedder(api_key=settings.voyage_api_key, model=settings.embedding_model)
+
+
+@lru_cache
 def get_page_fetcher() -> PageFetcher:
     settings = get_settings()
     return PageFetcher(timeout_seconds=settings.page_fetch_timeout_seconds)
@@ -136,6 +145,8 @@ def get_research_runner() -> ResearchRunner:
         verify_reports=settings.verify_reports,
         build_claim_map=settings.build_claim_map,
         page_cache=get_page_cache(),
+        max_document_chars=settings.max_document_chars,
+        embedder=get_embedder(),
     )
 
 
