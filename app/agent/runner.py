@@ -40,10 +40,12 @@ class ResearchRunner:
         browser_fetcher: BrowserFetcher | None = None,
         browser_min_chars: int = 200,
         max_report_revisions: int = 2,
+        verify_reports: bool = True,
     ) -> None:
         if max_report_revisions < 0:
             raise ValueError("max_report_revisions cannot be negative")
         self._max_revisions = max_report_revisions
+        self._verify_reports = verify_reports
         if max_research_rounds < 1:
             raise ValueError("max_research_rounds must be at least 1")
         self._store = store
@@ -90,6 +92,8 @@ class ResearchRunner:
         checker itself failed, in which case the report is kept unchecked.
         """
         report = await self._llm.write_report(question, sources)
+        if not self._verify_reports:
+            return report, None, []
         issues: list[str] = []
         for attempt in range(self._max_revisions + 1):
             try:
