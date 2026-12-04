@@ -20,7 +20,7 @@ from app.agent.cleaner import html_to_text
 from app.agent.fetcher import PageFetcher
 from app.agent.llm import LLMError, ResearchLLM
 from app.agent.search import SearchProvider
-from app.schemas import JobStatus, ResearchJob, Source
+from app.schemas import Claim, JobStatus, ResearchJob, Source
 from app.store import JobStore
 
 logger = logging.getLogger(__name__)
@@ -41,11 +41,13 @@ class ResearchRunner:
         browser_min_chars: int = 200,
         max_report_revisions: int = 2,
         verify_reports: bool = True,
+        build_claim_map: bool = False,
     ) -> None:
         if max_report_revisions < 0:
             raise ValueError("max_report_revisions cannot be negative")
         self._max_revisions = max_report_revisions
         self._verify_reports = verify_reports
+        self._build_claim_map = build_claim_map
         if max_research_rounds < 1:
             raise ValueError("max_research_rounds must be at least 1")
         self._store = store
@@ -71,16 +73,28 @@ class ResearchRunner:
                 raise RuntimeError("No sources were found for this question")
 
             report, verified, issues = await self._write_verified_report(job.query, sources)
+            claims = await self._build_claims(job.query, sources, report)
             return self._store.update(
                 job_id,
                 status=JobStatus.COMPLETED,
                 report=report,
                 verified=verified,
                 verification_issues=issues,
+                claims=claims,
             )
         except Exception as exc:  # record any failure on the job instead of crashing the worker
             logger.exception("Research job %s failed", job_id)
             return self._store.update(job_id, status=JobStatus.FAILED, error=str(exc))
+
+    async def _build_claims(self, question: str, sources: list[Source], report: str) -> list[Claim]:
+        """Build the claim map. A failure here keeps the report and leaves the map empty."""
+        if not self._build_claim_map:
+            return []
+        try:
+            return await self._llm.extract_claims(question, sources, report)
+        except LLMError as exc:
+            logger.warning("Claim map failed; keeping report without it: %s", exc)
+            return []
 
     async def _write_verified_report(
         self, question: str, sources: list[Source]
