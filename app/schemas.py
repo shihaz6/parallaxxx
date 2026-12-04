@@ -58,6 +58,8 @@ class ResearchJob(BaseModel):
     status: JobStatus
     created_at: datetime
     updated_at: datetime
+    # Name of the user who created the job. Internal only: kept out of API responses.
+    owner: str | None = Field(default=None, exclude=True)
     rounds: int = 0
     search_queries: list[str] = []
     sources: list[Source] = []
