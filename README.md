@@ -116,11 +116,16 @@ Tests use fake search and LLM clients, so they run offline and need no API keys.
   (`safesearch=0`); no date or language filters are applied.
 - Search results, page text and model replies are cached in memory for
   `CACHE_TTL_SECONDS` (default 1 hour), so a repeated question costs far fewer
-  calls. Set it to 0 to turn caching off. Caches are lost on restart.
+  calls. Set it to 0 to turn caching off. Without Redis (below), caches are lost on restart.
+- Optional shared Redis: set `REDIS_URL` and the caches and the rate limiter are kept
+  in Redis instead of memory, so several server processes share them. Entries still
+  expire after `CACHE_TTL_SECONDS`. Values are pickled, so use a Redis server that only
+  this app can write to. This path is tested only with fakeredis; it has not been run
+  against a live Redis server.
 - Rate limits: `POST /api/research` allows `RATE_LIMIT_REQUESTS` per client address
   per `RATE_LIMIT_WINDOW_SECONDS`, and at most `MAX_CONCURRENT_JOBS` jobs can be
-  queued or running at once. Both answer with `429`. Limits are per process, so
-  they reset on restart and do not apply across several server instances.
+  queued or running at once. Both answer with `429`. Without `REDIS_URL`, limits are
+  per process: they reset on restart and do not apply across several server instances.
 - Page fetching refuses URLs that resolve to private, loopback, link-local or
   otherwise non-public addresses, including every redirect hop and every request
   the browser fallback makes. This stops the agent reaching internal services.
