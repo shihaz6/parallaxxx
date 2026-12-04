@@ -118,10 +118,32 @@ function ReportView({ job }: { job: ResearchJob | null }) {
     return <Notice tone="info">The research finished without a report.</Notice>
   }
   return (
-    <article className={`${box} p-6 sm:p-8`}>
-      <ReactMarkdown components={markdownComponents}>{job.report}</ReactMarkdown>
-    </article>
+    <>
+      <VerificationNotice job={job} />
+      <article className={`${box} p-6 sm:p-8`}>
+        <ReactMarkdown components={markdownComponents}>{job.report}</ReactMarkdown>
+      </article>
+    </>
   )
+}
+
+function VerificationNotice({ job }: { job: ResearchJob }) {
+  if (job.verified === true) {
+    return <Notice tone="info">Every claim in this report was checked against the sources.</Notice>
+  }
+  if (job.verified === false) {
+    return (
+      <Notice tone="error">
+        <p>Some claims may not be supported by the sources:</p>
+        <ul className="mt-2 list-disc pl-5">
+          {job.verification_issues.map((issue, index) => (
+            <li key={index}>{issue}</li>
+          ))}
+        </ul>
+      </Notice>
+    )
+  }
+  return null
 }
 
 function MediaSection({ media }: { media: MediaItem[] }) {
