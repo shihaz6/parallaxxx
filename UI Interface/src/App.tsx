@@ -215,7 +215,7 @@ const markdownComponents = {
   ),
 }
 
-function ReportView({ job }: { job: ResearchJob | null }) {
+export function ReportView({ job }: { job: ResearchJob | null }) {
   if (!job) {
     return (
       <Notice tone="info">
@@ -290,7 +290,7 @@ function ExportButtons({ job }: { job: ResearchJob }) {
   )
 }
 
-function BriefingPlayer({ jobId }: { jobId: string }) {
+export function BriefingPlayer({ jobId }: { jobId: string }) {
   const [audioUrl, setAudioUrl] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -338,7 +338,7 @@ function BriefingPlayer({ jobId }: { jobId: string }) {
   )
 }
 
-function VerificationNotice({ job }: { job: ResearchJob }) {
+export function VerificationNotice({ job }: { job: ResearchJob }) {
   if (job.verified === true) {
     return <Notice tone="info">Every claim in this report was checked against the sources.</Notice>
   }
@@ -421,7 +421,7 @@ function SourcesView({ job }: { job: ResearchJob | null }) {
   )
 }
 
-function ClaimMapView({ job }: { job: ResearchJob | null }) {
+export function ClaimMapView({ job }: { job: ResearchJob | null }) {
   if (!job) return <Notice tone="info">No research selected.</Notice>
   if (isActive(job.status)) {
     return <Notice tone="info">The claim map appears once the report is written.</Notice>
