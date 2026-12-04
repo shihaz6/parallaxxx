@@ -12,10 +12,26 @@ import asyncio
 import logging
 from urllib.parse import urlparse
 
+from app.agent.urlguard import UnsafeURLError, check_public_url
+
 logger = logging.getLogger(__name__)
 
 # Resource types that do not contribute readable text. Blocking them speeds up loads.
 BLOCKED_RESOURCE_TYPES = {"image", "media", "font", "stylesheet"}
+
+
+async def _guard_request(route, request) -> None:
+    """Abort heavy resources and any request to a non-public address, including redirects."""
+    if request.resource_type in BLOCKED_RESOURCE_TYPES:
+        await route.abort()
+        return
+    try:
+        await check_public_url(request.url)
+    except UnsafeURLError as exc:
+        logger.info("Browser blocked request: %s", exc)
+        await route.abort()
+        return
+    await route.continue_()
 
 
 class BrowserFetcher:
@@ -61,14 +77,7 @@ class BrowserFetcher:
                     ),
                 )
                 page = await context.new_page()
-                await page.route(
-                    "**/*",
-                    lambda route: (
-                        route.abort()
-                        if route.request.resource_type in BLOCKED_RESOURCE_TYPES
-                        else route.continue_()
-                    ),
-                )
+                await page.route("**/*", _guard_request)
                 await page.goto(url, wait_until="domcontentloaded", timeout=self._timeout_ms)
                 html = await page.content()
                 return html[: self._max_bytes]
