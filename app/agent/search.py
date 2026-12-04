@@ -10,6 +10,9 @@ from app.schemas import MediaItem, Source
 TAVILY_URL = "https://api.tavily.com/search"
 GOOGLE_CSE_URL = "https://www.googleapis.com/customsearch/v1"
 GOOGLE_CSE_MAX_NUM = 10  # Programmable Search returns at most 10 results per call
+# SearXNG safe-search levels: 0 = none, 1 = moderate, 2 = strict.
+# Sent on every request so the instance's own default cannot filter results.
+SAFESEARCH_OFF = 0
 
 
 class SearchError(RuntimeError):
@@ -38,7 +41,7 @@ class SearXNGSearch:
             response = await send_with_retry(
                 lambda: self._client.get(
                     self._search_url,
-                    params={"q": query, "format": "json"},
+                    params={"q": query, "format": "json", "safesearch": SAFESEARCH_OFF},
                     headers={"Accept": "application/json"},
                 )
             )
@@ -72,7 +75,12 @@ class SearXNGSearch:
                 response = await send_with_retry(
                     lambda c=category: self._client.get(
                         self._search_url,
-                        params={"q": query, "format": "json", "categories": c},
+                        params={
+                            "q": query,
+                            "format": "json",
+                            "categories": c,
+                            "safesearch": SAFESEARCH_OFF,
+                        },
                         headers={"Accept": "application/json"},
                     )
                 )

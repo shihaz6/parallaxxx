@@ -31,7 +31,7 @@ def test_builds_search_request_and_maps_results():
 
     sources = asyncio.run(make_provider(handler).search("vector search", max_results=5))
 
-    assert seen["url"] == "http://searx.local/search?q=vector+search&format=json"
+    assert seen["url"] == "http://searx.local/search?q=vector+search&format=json&safesearch=0"
     assert [s.url for s in sources] == ["https://a.example", "https://b.example"]
     assert sources[0].title == "Alpha"
     assert sources[0].snippet == "first"
@@ -61,7 +61,7 @@ def test_trailing_slash_in_base_url_is_handled():
 
     asyncio.run(make_provider(handler, base_url="http://searx.local/").search("q", 5))
 
-    assert seen["url"] == "http://searx.local/search?q=q&format=json"
+    assert seen["url"] == "http://searx.local/search?q=q&format=json&safesearch=0"
 
 
 def test_http_error_raises_search_error():
@@ -83,3 +83,19 @@ def test_html_response_explains_json_must_be_enabled():
 def test_missing_base_url_is_rejected():
     with pytest.raises(SearchError, match="SEARXNG_URL is not set"):
         SearXNGSearch(base_url="")
+
+
+def test_safe_search_is_explicitly_off_for_search_and_media():
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.params.get("safesearch", ""))
+        return httpx.Response(200, json={"results": []})
+
+    provider = make_provider(handler)
+    asyncio.run(provider.search("q", 5))
+    asyncio.run(provider.search_media("q", 5))
+
+    # One text search plus an image and a video request.
+    assert len(seen) == 3
+    assert all(value == "0" for value in seen)

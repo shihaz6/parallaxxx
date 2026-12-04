@@ -80,8 +80,8 @@ Tests use fake search and LLM clients, so they run offline and need no API keys.
   are kept.
 - Image and video results for the question are returned with each job (up to
   `MAX_MEDIA_RESULTS` of each type, default 10) and shown in the Sources tab.
-  They are never sent to a model. No safe-search, date or language filters are
-  applied beyond SearXNG's own defaults.
+  They are never sent to a model. Safe search is requested as off
+  (`safesearch=0`); no date or language filters are applied.
 - Search results, page text and model replies are cached in memory for
   `CACHE_TTL_SECONDS` (default 1 hour), so a repeated question costs far fewer
   calls. Set it to 0 to turn caching off. Caches are lost on restart.
