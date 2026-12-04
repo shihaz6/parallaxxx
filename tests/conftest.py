@@ -36,11 +36,14 @@ class FakeLLM:
         report: str = "Report [1].",
         assessments: list[CoverageAssessment] | None = None,
         verifications: list | None = None,
+        claims: list | None = None,
     ) -> None:
         self.queries = queries if queries is not None else ["query one", "query two"]
         self.report = report
         self.assessments = list(assessments or [])
         self.verifications = list(verifications or [])
+        self.claims = list(claims or [])
+        self.claim_calls = 0
         self.verify_calls = 0
         self.revision_calls: list[list[str]] = []
         self.assess_calls: list[list[str]] = []
@@ -75,6 +78,10 @@ class FakeLLM:
         if self.verifications:
             return self.verifications.pop(0)
         return VerificationResult(agrees=True)
+
+    async def extract_claims(self, question: str, sources: list[Source], report: str):
+        self.claim_calls += 1
+        return list(self.claims)
 
 
 @pytest.fixture
