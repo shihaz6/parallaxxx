@@ -22,6 +22,8 @@ class Source(BaseModel):
     title: str
     url: str
     snippet: str = ""
+    # Who published the source, when known. Set for YouTube sources to the channel name.
+    publisher: str | None = None
     # Cleaned page text. Internal only: kept out of API responses.
     content: str = Field(default="", exclude=True)
 
