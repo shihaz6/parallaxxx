@@ -93,6 +93,7 @@ def get_research_runner() -> ResearchRunner:
         browser_min_chars=settings.browser_min_chars,
         max_report_revisions=settings.max_report_revisions,
         verify_reports=settings.verify_reports,
+        build_claim_map=settings.build_claim_map,
     )
 
 
