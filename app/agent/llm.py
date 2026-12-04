@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass, field
 
 from app.agent.chat import ChatBackend, ChatError
-from app.schemas import Source
+from app.schemas import Claim, Source
 
 
 class LLMError(RuntimeError):
@@ -51,6 +51,16 @@ COVERAGE_SYSTEM = (
     "queries that would fill the gaps; empty when sufficient is true). Do not "
     "repeat queries that were already run."
 )
+
+CLAIMS_SYSTEM = (
+    "You list the factual claims in a report and judge each one against numbered "
+    "sources. For each claim give a confidence from 0 to 1 that the sources support "
+    "it (1 when a source states it directly, 0 when none does) and the numbers of the "
+    "supporting sources. Return only a JSON array of objects with the keys \"claim\", "
+    "\"confidence\" and \"sources\"."
+)
+
+MAX_CLAIMS = 30
 
 WRITER_SYSTEM = (
     "You are a careful research analyst. Write a clear, well structured report "
@@ -124,6 +134,21 @@ class ResearchLLM:
         text = await self._call(self._writer, WRITER_SYSTEM, prompt, max_tokens=4000)
         return text.strip()
 
+    async def extract_claims(
+        self, question: str, sources: list[Source], report: str
+    ) -> list[Claim]:
+        """Split the report into claims, each with a confidence score and its supporting sources."""
+        prompt = (
+            f"Research question: {question}\n\n"
+            f"Sources:\n{_format_sources(sources)}\n\n"
+            f"Report:\n{report}\n\n"
+            "List the factual claims in the report. Return only a JSON array of objects: "
+            "{\"claim\": text, \"confidence\": number from 0 to 1, \"sources\": [source numbers]}."
+        )
+        text = await self._call(self._writer, CLAIMS_SYSTEM, prompt, max_tokens=2000)
+        items = _extract_json(text, "[", "]", list, "Claim map")
+        return _claims_from_items(items, source_count=len(sources))
+
     async def verify_report(
         self, question: str, sources: list[Source], report: str
     ) -> VerificationResult:
@@ -162,6 +187,36 @@ def _format_sources(sources: list[Source], max_chars: int | None = None) -> str:
         f"[{i}] {source.title}\nURL: {source.url}\n{body(source)}"
         for i, source in enumerate(sources, start=1)
     )
+
+
+def _claims_from_items(items: list, source_count: int) -> list[Claim]:
+    """Keep well-formed claim objects. Bad items are skipped, not fatal."""
+    claims: list[Claim] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        text = item.get("claim")
+        confidence = item.get("confidence")
+        if not isinstance(text, str) or not text.strip():
+            continue
+        if isinstance(confidence, bool) or not isinstance(confidence, (int, float)):
+            continue
+        numbers = item.get("sources", [])
+        if not isinstance(numbers, list):
+            numbers = []
+        cited = sorted(
+            {n for n in numbers if isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= source_count}
+        )
+        claims.append(
+            Claim(
+                text=text.strip(),
+                confidence=min(1.0, max(0.0, float(confidence))),
+                sources=cited,
+            )
+        )
+        if len(claims) == MAX_CLAIMS:
+            break
+    return claims
 
 
 def _clean_queries(values: object) -> list[str]:
