@@ -61,6 +61,8 @@ CLAIMS_SYSTEM = (
 )
 
 MAX_CLAIMS = 30
+# Characters of each source sent to the planner for the claim map.
+CLAIM_EXCERPT_CHARS = 600
 
 WRITER_SYSTEM = (
     "You are a careful research analyst. Write a clear, well structured report "
@@ -137,16 +139,20 @@ class ResearchLLM:
     async def extract_claims(
         self, question: str, sources: list[Source], report: str
     ) -> list[Claim]:
-        """Split the report into claims, each with a confidence score and its supporting sources."""
+        """Split the report into claims, each with a confidence score and its supporting sources.
+
+        Runs on the planner, not the writer, so it costs no paid writer call. The planner
+        gets source excerpts only, because its provider has small request limits.
+        """
         prompt = (
             f"Research question: {question}\n\n"
-            f"Sources:\n{_format_sources(sources)}\n\n"
+            f"Sources:\n{_format_sources(sources, CLAIM_EXCERPT_CHARS)}\n\n"
             f"Report:\n{report}\n\n"
             "List the factual claims in the report. Return only a JSON array of objects: "
             "{\"claim\": text, \"confidence\": number from 0 to 1, \"sources\": [source numbers]}."
         )
         # Up to MAX_CLAIMS claim objects with their source numbers need more room than a short reply.
-        text = await self._call(self._writer, CLAIMS_SYSTEM, prompt, max_tokens=4000)
+        text = await self._call(self._planner, CLAIMS_SYSTEM, prompt, max_tokens=4000)
         try:
             items = _extract_json(text, "[", "]", list, "Claim map")
         except LLMError:
