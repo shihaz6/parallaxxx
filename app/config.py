@@ -33,8 +33,9 @@ class Settings(BaseSettings):
     max_research_rounds: int = 3
     # How many times the report may be rewritten after the verifier finds unsupported claims
     max_report_revisions: int = 2
-    # Checking the report against its sources costs extra writer-model calls, so it is off by default
-    verify_reports: bool = False
+    # Checks the report against its sources. Each check adds writer-model calls per job.
+    # Set VERIFY_REPORTS=false to turn it off and save those calls.
+    verify_reports: bool = True
     # Splits the report into claims with confidence scores. Runs on the planner, so it adds no paid writer call
     build_claim_map: bool = False
 
