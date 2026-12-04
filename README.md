@@ -70,6 +70,10 @@ Tests use fake search and LLM clients, so they run offline and need no API keys.
   are sent to the model, up to the normal per-source limit. Without a key, long
   documents keep their opening text. Only documents longer than the per-source
   limit are embedded, so most jobs make no embedding calls.
+- Search results are ranked by relevance to the question with Voyage embeddings
+  before any page is fetched. Only the `MAX_SOURCES_PER_JOB` most relevant (default
+  30) are kept and fetched. Without a Voyage key, the first results in search order
+  are kept.
 - Search results, page text and model replies are cached in memory for
   `CACHE_TTL_SECONDS` (default 1 hour), so a repeated question costs far fewer
   calls. Set it to 0 to turn caching off. Caches are lost on restart.
