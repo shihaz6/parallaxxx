@@ -37,7 +37,8 @@ Each job runs in the background. The client creates a job, then polls it until i
 ## 2. Architecture
 
 The backend is a FastAPI app. The UI is a React app that talks to it over HTTP. There
-is no database: jobs, caches and rate-limit counters live in process memory.
+is no database. Jobs live in process memory. Caches and rate-limit counters live in
+process memory too, or in Redis when `REDIS_URL` is set.
 
 ```mermaid
 flowchart TD
@@ -207,8 +208,9 @@ jobs the caller created. Another user's job gets the same `404` as an unknown id
   in each `RATE_LIMIT_WINDOW_SECONDS` window. `0` turns it off.
 - **Store size.** At most `MAX_STORED_JOBS` jobs (default 500). When full, the oldest
   finished jobs are dropped. Running jobs are never dropped.
-- **Persistence.** None. Jobs, caches and rate-limit counters are lost on restart.
-  The store sits behind `app/store.py`, so it can be swapped for a database.
+- **Persistence.** None for jobs: they are lost on restart. The store sits behind
+  `app/store.py`, so it can be swapped for a database. Caches and rate-limit counters
+  are lost on restart unless `REDIS_URL` is set (section 9).
 
 ## 9. Caching
 
@@ -222,6 +224,15 @@ them all off.
 | Model replies | SHA-256 of the request | planner and writer replies | `CACHE_MAX_ENTRIES` |
 | Embeddings | input type, SHA-256 of the text | embedding vectors | `CACHE_MAX_ENTRIES` |
 | Audio briefing | job ID | WAV bytes | 20 |
+
+By default these caches are in process memory. Set `REDIS_URL` to keep them in Redis,
+so several server processes share them. The same keys and TTLs apply. Redis expires
+entries itself, so `CACHE_MAX_ENTRIES` does not limit the Redis caches; set a Redis
+memory limit and eviction policy on the server instead. Values are stored with pickle,
+so only use a Redis server that nothing but this app can write to.
+
+*Not verified:* the Redis path is tested only with fakeredis (an in-process stand-in).
+It has not been run against a live Redis server.
 
 Within one job, a source embedded in round 1 is a cache hit in round 2, so the ranking
 step does not re-embed earlier sources when caching is on.
@@ -340,7 +351,8 @@ shown. `.env.example` lists the common ones.
 | Setting | Default | Notes |
 | --- | --- | --- |
 | `CACHE_TTL_SECONDS` | 3600 | 0 turns caching off |
-| `CACHE_MAX_ENTRIES` | 500 | Per cache |
+| `CACHE_MAX_ENTRIES` | 500 | Per cache (in memory only) |
+| `REDIS_URL` | empty | Redis server for the caches and the rate limiter, e.g. `redis://localhost:6379/0`. Empty keeps them in memory. Tested with fakeredis only |
 | `RATE_LIMIT_REQUESTS` | 10 | Per client per window. 0 turns it off |
 | `RATE_LIMIT_WINDOW_SECONDS` | 60 | |
 | `MAX_CONCURRENT_JOBS` | 3 | Pending or running jobs. 0 means no cap |
@@ -374,6 +386,8 @@ shown. `.env.example` lists the common ones.
   `MediaItem`, job status.
 - **`store.py`.** The in-memory job store, with the size limit.
 - **`ratelimit.py`.** A sliding-window limiter per client address.
+- **`redis_backend.py`.** The Redis versions of the TTL cache and the limiter, used
+  when `REDIS_URL` is set.
 - **`auth.py`.** The optional API key check. It returns the caller's user name, or
   `None` when no keys are configured.
 - **`routers/research.py`.** The research endpoints.
@@ -429,7 +443,7 @@ The UI has no automated tests and has not been checked in a browser for layout.
 Run with `pytest` from the project root. The suite uses fake search, LLM, embedding
 and HTTP clients, so it needs no API keys and no network.
 
-Current result: 245 passed, 1 skipped. The skipped test is the browser test, which needs
+Current result: 274 passed, 1 skipped. The skipped test is the browser test, which needs
 a working Chromium.
 
 | File | Covers |
@@ -453,13 +467,15 @@ a working Chromium.
 | `test_cache.py`, `test_optimizations.py` | TTL cache, embedding cache, active job count |
 | `test_retry.py` | Retry and backoff |
 | `test_ratelimit.py` | Rate limiter |
+| `test_redis_backend.py` | Redis cache and limiter against fakeredis, expiry, TTL 0, `REDIS_URL` wiring |
 | `test_searxng_search.py`, `test_providers.py` | Search providers and error handling, YouTube caption lookup, job store |
 | `test_chat_backends.py`, `test_opencode_provider.py` | Chat providers |
 | `test_llm_parsing.py`, `test_cleaner.py` | Model reply parsing, HTML cleaning |
 
 ## 16. Running it
 
-1. Install Python dependencies: `pip install -r requirements.txt`.
+1. Install Python dependencies: `pip install -r requirements.txt`. To run the tests, also
+   install `pip install -r requirements-dev.txt` (fakeredis, used by the Redis tests).
 2. Copy `.env.example` to `.env` and fill in at least the keys for the providers you use.
 3. Run SearXNG with JSON output enabled, and set `SEARXNG_URL`.
 4. Optional: `playwright install chromium chromium-headless-shell` for the browser fallback.
@@ -510,8 +526,9 @@ Prices come from the provider pages when they were checked, and they can change.
 
 **Architecture**
 
-- **Memory only.** Jobs, caches and rate-limit counters are lost on restart and are not
-  shared between server processes. A shared cache needs an external store such as Redis.
+- **Memory only.** Jobs are lost on restart and are not shared between server processes.
+  Caches and rate-limit counters are shared only when `REDIS_URL` is set (section 9).
+  The Redis path has been tested only with fakeredis, not a live Redis server.
 - **DNS rebinding.** The private-address check and the connection resolve the host
   separately (section 11).
 - **Coverage loop.** The planner judges coverage, and an LLM can be wrong about whether
@@ -526,6 +543,10 @@ Prices come from the provider pages when they were checked, and they can change.
 - The end-to-end job with verification on and the claim map on has been run, but not
   every combination of settings.
 - Speed gains from the optimizations have not been measured against a baseline.
+- The Redis cache and rate limiter have been tested only with fakeredis. No live Redis
+  server was available, so they have not been run against one.
+- Redis calls are synchronous, so with `REDIS_URL` set, cache reads in async code block
+  the event loop for each network round trip.
 
 **Other open items**
 
