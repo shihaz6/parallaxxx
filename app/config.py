@@ -19,6 +19,7 @@ class Settings(BaseSettings):
 
     openrouter_api_key: str = ""
     groq_api_key: str = ""
+    opencode_api_key: str = ""
 
     # Search provider: "searxng" (self-hosted), "google_cse" or "tavily"
     search_provider: str = "searxng"
