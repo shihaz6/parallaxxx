@@ -89,3 +89,10 @@ class CachingSearch:
         if results:
             self._cache.set(key, list(results))
         return results
+
+    async def search_media(self, query: str, max_results: int):
+        """Media results are not cached, and providers without media search return none."""
+        search_media = getattr(self._inner, "search_media", None)
+        if search_media is None:
+            return []
+        return await search_media(query, max_results)
