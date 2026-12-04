@@ -117,6 +117,29 @@ export function getResearchJob(id: string): Promise<ResearchJob> {
   return request<ResearchJob>(`/api/research/${encodeURIComponent(id)}`)
 }
 
+// Fetched as a blob, not an <audio> src, so the X-API-Key header can be sent.
+export async function getBriefingAudio(id: string): Promise<Blob> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/api/research/${encodeURIComponent(id)}/briefing.wav`, {
+      headers: API_KEY ? { 'X-API-Key': API_KEY } : {},
+    })
+  } catch {
+    throw new ApiError('Could not reach the research server.', 0)
+  }
+  if (!response.ok) {
+    let message = `Audio briefing failed with status ${response.status}`
+    try {
+      const body = (await response.json()) as { detail?: unknown }
+      message = messageFromDetail(body.detail) ?? message
+    } catch {
+      // keep the default message
+    }
+    throw new ApiError(message, response.status)
+  }
+  return response.blob()
+}
+
 export function listResearchJobs(): Promise<ResearchJobSummary[]> {
   return request<ResearchJobSummary[]>('/api/research')
 }
