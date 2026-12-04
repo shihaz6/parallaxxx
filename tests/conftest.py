@@ -1,6 +1,20 @@
 """Shared test fixtures. Tests never call real search or LLM APIs."""
 
 import pytest
+
+
+@pytest.fixture(autouse=True)
+def public_dns(monkeypatch):
+    """Tests never touch real DNS: every hostname resolves to a public address.
+
+    Tests that need specific addresses pass their own resolver to the URL check.
+    """
+    from app.agent import urlguard
+
+    async def resolve(host):
+        return ["93.184.216.34"]
+
+    monkeypatch.setattr(urlguard, "resolve_host", resolve)
 from fastapi.testclient import TestClient
 
 from app.agent.llm import CoverageAssessment
