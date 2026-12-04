@@ -1,11 +1,41 @@
 # parallaxxx
 
-FastAPI backend for a research agent. You submit a research question and the agent:
+FastAPI backend and React UI for a research agent. You submit a research question and the agent:
 
-1. Plans several web searches with Claude.
-2. Runs them on your self-hosted SearXNG instance, de-duplicates the sources, and fetches each page. The HTML is cleaned down to its main text. A page that fails to load keeps its search snippet.
-3. Asks Claude whether the sources answer the question. If not, it runs follow-up searches, for at most 3 rounds.
-4. Writes a cited Markdown report from everything it gathered.
+1. Plans several web searches with a planner model (Groq by default).
+2. Runs them on your self-hosted SearXNG instance, ranks the sources by relevance with Voyage embeddings, and fetches each page. HTML is cleaned to its main text, PDFs and YouTube captions are read as sources, and a page that fails to load keeps its search snippet.
+3. Asks the planner whether the sources answer the question. If not, it runs follow-up searches, for at most 3 rounds.
+4. Writes a cited Markdown report with the writer model (OpenRouter by default), then builds a claim map, and collects image and video results.
+
+The full documentation, covering every setting, endpoint and module, is in [`docs/DOCUMENTATION.md`](docs/DOCUMENTATION.md).
+
+## How it works
+
+```mermaid
+flowchart TD
+    UI["React UI<br/>Report · Sources · Claim map"] -->|"POST /api/research"| API["FastAPI router<br/>API key · rate limit · concurrency cap"]
+    API --> Store[("In-memory job store")]
+    API -->|"background task"| Runner["ResearchRunner"]
+    Runner -->|"plan queries, coverage check, claim map"| Planner["Planner model<br/>Groq gpt-oss-120b"]
+    Runner --> Search["Search<br/>SearXNG (cached)"]
+    Search -->|"web results"| Rank["Rank by relevance<br/>Voyage embeddings (cached)"]
+    Rank --> Fetch["Page reader"]
+    Fetch --> Plain["HTTP fetch<br/>HTML · PDF · YouTube captions"]
+    Fetch -->|"thin page"| Browser["Headless Chromium<br/>fallback"]
+    Fetch -.->|"blocked: private address"| Guard["URL guard"]
+    Plain --> Pages[("Page text cache")]
+    Runner -->|"long documents: best passages"| Embed["Voyage embeddings"]
+    Runner -->|"report from sources"| Writer["Writer model<br/>OpenRouter DeepSeek"]
+    Runner -.->|"optional check"| Writer
+    Runner -->|"image and video search"| Media["SearXNG image and video categories"]
+    Runner -->|"results"| Store
+    UI -->|"GET /api/research/id"| API
+    UI -->|"Listen"| Speech["Groq speech<br/>audio briefing"]
+```
+
+The solid arrows are the path of a normal job. Dotted arrows are optional or failure
+paths. Image and video results are stored on the job for display. They never go to a
+model.
 
 ## Setup
 
@@ -23,6 +53,8 @@ uvicorn app.main:app --reload
 ```
 
 Interactive API docs are served at http://localhost:8000/docs.
+
+The UI is in `UI Interface/`. Run `npm install` and `npm run dev` there. It proxies `/api` to the backend.
 
 ## API
 
