@@ -103,9 +103,11 @@ class RecordingBackend:
     def __init__(self, reply: str) -> None:
         self.reply = reply
         self.calls: list[int] = []
+        self.prompts: list[str] = []
 
     async def complete(self, system: str, prompt: str, max_tokens: int) -> str:
         self.calls.append(max_tokens)
+        self.prompts.append(prompt)
         return self.reply
 
 
@@ -125,6 +127,66 @@ def test_planner_backend_is_used_for_queries_and_coverage():
     assert writer.calls == []
 
 
+def test_planner_falls_back_to_the_question_when_it_returns_no_queries():
+    llm = ResearchLLM(planner=RecordingBackend("[]"), writer=RecordingBackend("report"))
+
+    queries = run(llm.plan_queries("valentina nappi sex", max_queries=4))
+
+    assert queries == ["valentina nappi sex"]
+
+
+def test_planner_falls_back_to_the_question_when_it_refuses():
+    llm = ResearchLLM(
+        planner=RecordingBackend("I'm sorry, but I can't help with that."),
+        writer=RecordingBackend("report"),
+    )
+
+    queries = run(llm.plan_queries("some question", max_queries=4))
+
+    assert queries == ["some question"]
+
+
+def test_planner_treats_a_refusal_sentinel_as_no_queries():
+    llm = ResearchLLM(planner=RecordingBackend('["refused"]'), writer=RecordingBackend("report"))
+
+    queries = run(llm.plan_queries("valentina nappi sex", max_queries=4))
+
+    assert queries == ["valentina nappi sex"]
+
+
+def test_planner_keeps_valid_queries_next_to_a_refusal_sentinel():
+    llm = ResearchLLM(
+        planner=RecordingBackend('["refused", "valentina nappi biography"]'),
+        writer=RecordingBackend("report"),
+    )
+
+    queries = run(llm.plan_queries("q", max_queries=4))
+
+    assert queries == ["valentina nappi biography"]
+
+
+def test_a_query_that_merely_contains_refuse_is_kept():
+    llm = ResearchLLM(
+        planner=RecordingBackend('["refuse collection schedule"]'),
+        writer=RecordingBackend("report"),
+    )
+
+    queries = run(llm.plan_queries("q", max_queries=4))
+
+    assert queries == ["refuse collection schedule"]
+
+
+def test_coverage_check_drops_refusal_sentinels():
+    planner = RecordingBackend(
+        '{"sufficient": false, "follow_up_queries": ["refused", "a real follow-up"]}'
+    )
+    llm = ResearchLLM(planner=planner, writer=RecordingBackend("report"))
+
+    assessment = run(llm.assess_coverage("q", [], ["q1"], max_follow_ups=3))
+
+    assert assessment.follow_up_queries == ["a real follow-up"]
+
+
 def test_writer_backend_is_used_for_the_report():
     planner = RecordingBackend("[]")
     writer = RecordingBackend("  Final report.  ")
@@ -135,6 +197,30 @@ def test_writer_backend_is_used_for_the_report():
     assert report == "Final report."
     assert writer.calls == [4000]
     assert planner.calls == []
+
+
+def test_writer_source_text_is_split_across_the_character_budget():
+    sources = [
+        Source(title=f"S{i}", url=f"https://{i}.example", content="z" * 1000)
+        for i in range(5)
+    ]
+    writer = RecordingBackend("report")
+    llm = ResearchLLM(planner=RecordingBackend("[]"), writer=writer, max_writer_chars=1000)
+
+    run(llm.write_report("question", sources))
+
+    # 1,000 characters split across 5 sources: 200 each.
+    assert writer.prompts[0].count("z") == 1000
+
+
+def test_writer_sends_full_source_text_without_a_budget():
+    source = Source(title="S", url="https://s.example", content="w" * 500)
+    writer = RecordingBackend("report")
+    llm = ResearchLLM(planner=RecordingBackend("[]"), writer=writer)
+
+    run(llm.write_report("question", [source]))
+
+    assert writer.prompts[0].count("w") == 500
 
 
 def test_chat_error_from_a_backend_surfaces_as_llm_error():
