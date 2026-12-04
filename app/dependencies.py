@@ -100,7 +100,11 @@ def get_llm() -> ResearchLLM:
         api_key=_api_key_for(settings.writer_provider, settings),
         cache=get_llm_cache(),
     )
-    return ResearchLLM(planner=planner, writer=writer)
+    return ResearchLLM(
+        planner=planner,
+        writer=writer,
+        max_writer_chars=settings.max_writer_chars,
+    )
 
 
 @lru_cache
