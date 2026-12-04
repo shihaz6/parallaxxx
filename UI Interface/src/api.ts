@@ -8,6 +8,8 @@ export interface Source {
   title: string
   url: string
   snippet: string
+  // Who published the source. Set for YouTube sources to the channel name; null otherwise.
+  publisher: string | null
 }
 
 export interface Claim {
