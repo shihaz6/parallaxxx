@@ -87,13 +87,44 @@ class Settings(BaseSettings):
     max_stored_jobs: int = 500
     # When set, every research endpoint requires this value in the X-API-Key header.
     # Empty means no authentication, which is only safe on a machine you control.
+    # It is the same as an API_KEYS entry named "default".
     api_key: str = ""
+    # Per-user keys as comma-separated name:key pairs, e.g. alice:key1,bob:key2.
+    # Each user sees only the jobs they created. Empty (with API_KEY empty) means no authentication.
+    api_keys: str = ""
 
     cors_origins: str = "http://localhost:3000,http://localhost:5173"
 
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+
+def parse_api_keys(api_keys: str, legacy_key: str = "") -> dict[str, str]:
+    """Map user names to API keys from `name:key,name:key` and the legacy API_KEY.
+
+    The legacy key is named "default". If API_KEYS already lists that same key value,
+    the user keeps the name from API_KEYS. Raises ValueError on malformed entries,
+    duplicate names, or a "default" name that clashes with API_KEY. Error messages never
+    include the key values.
+    """
+    keys: dict[str, str] = {}
+    for entry in api_keys.split(","):
+        entry = entry.strip()
+        if not entry:
+            continue
+        name, separator, key = entry.partition(":")
+        name, key = name.strip(), key.strip()
+        if not separator or not name or not key:
+            raise ValueError("API_KEYS entries must look like name:key")
+        if name in keys:
+            raise ValueError(f"API_KEYS lists the name {name!r} more than once")
+        keys[name] = key
+    if legacy_key and legacy_key not in keys.values():
+        if "default" in keys:
+            raise ValueError("API_KEYS uses the name 'default', which API_KEY also uses")
+        keys["default"] = legacy_key
+    return keys
 
 
 @lru_cache
