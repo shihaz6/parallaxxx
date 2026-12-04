@@ -89,6 +89,14 @@ Tests use fake search and LLM clients, so they run offline and need no API keys.
   per `RATE_LIMIT_WINDOW_SECONDS`, and at most `MAX_CONCURRENT_JOBS` jobs can be
   queued or running at once. Both answer with `429`. Limits are per process, so
   they reset on restart and do not apply across several server instances.
+- Page fetching refuses URLs that resolve to private, loopback, link-local or
+  otherwise non-public addresses, including every redirect hop and every request
+  the browser fallback makes. This stops the agent reaching internal services.
+  Limitation: a host's DNS answer could change between the check and the request.
+- The job store keeps at most `MAX_STORED_JOBS` jobs (default 500). When full, the
+  oldest finished jobs are dropped. Running jobs are never dropped.
+- Set `API_KEY` to require an `X-API-Key` header on `/api/research` endpoints. The UI
+  sends it when `VITE_API_KEY` is set in `UI Interface/.env`. `/health` stays open.
 - Transient failures (rate limits, 5xx responses, dropped connections) from the
   model and search providers are retried up to 3 times with backoff.
 - Pages that plain HTTP cannot read well (JavaScript-rendered, blocked, or with
