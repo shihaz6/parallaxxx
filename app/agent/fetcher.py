@@ -103,13 +103,13 @@ class PageFetcher:
             text = await asyncio.to_thread(self._transcripts, video_id)
             if not text:
                 return None
-            channel = await self._youtube_channel(url)
+            channel = await self.youtube_channel(url)
         if channel:
             text = f"Channel: {channel}. {text}"
         return _as_html(text)
 
-    async def _youtube_channel(self, url: str) -> str | None:
-        """The channel name from YouTube's public oEmbed data. None if it cannot be read."""
+    async def youtube_channel(self, url: str) -> str | None:
+        """The channel name from YouTube's public oEmbed data. One request. None if it cannot be read."""
         try:
             response = await self._client.get(OEMBED_URL, params={"url": url, "format": "json"})
             response.raise_for_status()
