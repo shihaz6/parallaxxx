@@ -8,7 +8,7 @@ from functools import lru_cache
 
 from app.agent.browser import BrowserFetcher
 from app.agent.cache import CachingSearch, TTLCache
-from app.agent.embeddings import VoyageEmbedder
+from app.agent.embeddings import CachingEmbedder, Embedder, VoyageEmbedder
 from app.agent.chat import ChatBackend
 from app.agent.fetcher import PageFetcher
 from app.agent.llm import ResearchLLM
@@ -104,11 +104,20 @@ def get_llm() -> ResearchLLM:
 
 
 @lru_cache
-def get_embedder() -> VoyageEmbedder | None:
+def get_embedding_cache() -> TTLCache:
+    settings = get_settings()
+    return TTLCache(settings.cache_ttl_seconds, settings.cache_max_entries)
+
+
+@lru_cache
+def get_embedder() -> Embedder | None:
     settings = get_settings()
     if not settings.voyage_api_key:
         return None
-    return VoyageEmbedder(api_key=settings.voyage_api_key, model=settings.embedding_model)
+    return CachingEmbedder(
+        VoyageEmbedder(api_key=settings.voyage_api_key, model=settings.embedding_model),
+        get_embedding_cache(),
+    )
 
 
 @lru_cache
