@@ -1,5 +1,6 @@
 """Web search providers used by the research agent."""
 
+import asyncio
 from typing import Protocol
 
 import httpx
@@ -68,42 +69,53 @@ class SearXNGSearch:
 
     async def search_media(self, query: str, max_results: int) -> list[MediaItem]:
         """Image and video results for the query. These are returned to the caller, never to a model."""
+        per_category = await asyncio.gather(
+            self._media_category(query, "images", "image", max_results),
+            self._media_category(query, "videos", "video", max_results),
+        )
         items: list[MediaItem] = []
         seen: set[str] = set()
-        for category, kind in (("images", "image"), ("videos", "video")):
-            try:
-                response = await send_with_retry(
-                    lambda c=category: self._client.get(
-                        self._search_url,
-                        params={
-                            "q": query,
-                            "format": "json",
-                            "categories": c,
-                            "safesearch": SAFESEARCH_OFF,
-                        },
-                        headers={"Accept": "application/json"},
-                    )
-                )
-                response.raise_for_status()
-                results = response.json().get("results", [])
-            except (httpx.HTTPError, ValueError) as exc:
-                raise SearchError(f"SearXNG {category} search failed for {query!r}: {exc}") from exc
+        for category_items in per_category:
+            for item in category_items:
+                if item.url not in seen:
+                    seen.add(item.url)
+                    items.append(item)
+        return items
 
-            for item in results[:max_results]:
-                url = item.get("url")
-                if not url or url in seen:
-                    continue
-                seen.add(url)
-                thumbnail = item.get("thumbnail_src") or item.get("thumbnail") or item.get("img_src")
-                items.append(
-                    MediaItem(
-                        kind=kind,
-                        title=item.get("title") or url,
-                        url=url,
-                        thumbnail_url=thumbnail or None,
-                        engine=item.get("engine", ""),
-                    )
+    async def _media_category(self, query: str, category: str, kind: str, max_results: int) -> list[MediaItem]:
+        try:
+            response = await send_with_retry(
+                lambda: self._client.get(
+                    self._search_url,
+                    params={
+                        "q": query,
+                        "format": "json",
+                        "categories": category,
+                        "safesearch": SAFESEARCH_OFF,
+                    },
+                    headers={"Accept": "application/json"},
                 )
+            )
+            response.raise_for_status()
+            results = response.json().get("results", [])
+        except (httpx.HTTPError, ValueError) as exc:
+            raise SearchError(f"SearXNG {category} search failed for {query!r}: {exc}") from exc
+
+        items: list[MediaItem] = []
+        for item in results[:max_results]:
+            url = item.get("url")
+            if not url:
+                continue
+            thumbnail = item.get("thumbnail_src") or item.get("thumbnail") or item.get("img_src")
+            items.append(
+                MediaItem(
+                    kind=kind,
+                    title=item.get("title") or url,
+                    url=url,
+                    thumbnail_url=thumbnail or None,
+                    engine=item.get("engine", ""),
+                )
+            )
         return items
 
 
