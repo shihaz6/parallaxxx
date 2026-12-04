@@ -21,7 +21,7 @@ from app.agent.cleaner import html_to_text, truncate
 from app.agent.embeddings import Embedder, EmbeddingError
 from app.agent.fetcher import PageFetcher
 from app.agent.llm import LLMError, ResearchLLM
-from app.agent.retrieval import select_relevant_passages
+from app.agent.retrieval import cosine, select_relevant_passages
 from app.agent.search import SearchProvider
 from app.schemas import Claim, JobStatus, ResearchJob, Source
 from app.store import JobStore
@@ -48,9 +48,13 @@ class ResearchRunner:
         page_cache: TTLCache[str, str] | None = None,
         max_document_chars: int = 100_000,
         embedder: Embedder | None = None,
+        max_sources: int = 30,
     ) -> None:
         if max_report_revisions < 0:
             raise ValueError("max_report_revisions cannot be negative")
+        if max_sources < 1:
+            raise ValueError("max_sources must be at least 1")
+        self._max_sources = max_sources
         self._max_revisions = max_report_revisions
         self._max_document_chars = max_document_chars
         self._embedder = embedder
@@ -176,6 +180,7 @@ class ResearchRunner:
             all_queries.extend(queries)
             found = await self._gather_sources(queries)
             sources = _merge_sources(sources, found)
+            sources = await self._rank_sources(question, sources)
             sources = await self._enrich_with_pages(sources, fetched_urls)
             self._store.update(
                 job_id,
@@ -223,6 +228,26 @@ class ResearchRunner:
                 continue
             found.extend(result)
         return found
+
+    async def _rank_sources(self, question: str, sources: list[Source]) -> list[Source]:
+        """Keep the `max_sources` sources most relevant to the question, most relevant first.
+
+        Relevance comes from embedding each source's title and snippet. Without an embedder,
+        or if embedding fails, the first `max_sources` in search order are kept.
+        """
+        if self._embedder is None:
+            return sources[: self._max_sources]
+
+        texts = [f"{source.title}. {source.snippet}" for source in sources]
+        try:
+            vectors = await self._embedder.embed(texts, input_type="document")
+            query_vector = (await self._embedder.embed([question], input_type="query"))[0]
+        except EmbeddingError as exc:
+            logger.warning("Embedding failed; ranking sources in search order: %s", exc)
+            return sources[: self._max_sources]
+
+        order = sorted(range(len(sources)), key=lambda i: cosine(vectors[i], query_vector), reverse=True)
+        return [sources[i] for i in order[: self._max_sources]]
 
     async def _enrich_with_pages(
         self, sources: list[Source], fetched_urls: set[str]
