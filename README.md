@@ -65,6 +65,10 @@ Tests use fake search and LLM clients, so they run offline and need no API keys.
   are read as well as HTML. The first 30 pages of each PDF are used, up to 20 MB.
   Scanned PDFs without a text layer, and encrypted PDFs that need a password, fall
   back to the search snippet.
+- YouTube videos (watch, youtu.be, shorts and embed links) are read through their
+  captions. The text is labelled with the publishing channel, so a report can show
+  how different broadcasters and creators frame the same event. Videos without
+  captions fall back to the search snippet.
 - Long documents (over `MAX_DOCUMENT_CHARS`, default 100,000 characters) are
   embedded with Voyage AI (`VOYAGE_API_KEY`). The passages closest to the question
   are sent to the model, up to the normal per-source limit. Without a key, long
