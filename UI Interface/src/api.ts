@@ -30,6 +30,9 @@ export interface ResearchJob {
   report: string | null
   claims: Claim[]
   media: MediaItem[]
+  // null when the report was not checked, true when every claim is supported, false otherwise
+  verified: boolean | null
+  verification_issues: string[]
   error: string | null
 }
 
@@ -59,6 +62,8 @@ export class ApiError extends Error {
 }
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
+// Set VITE_API_KEY to the backend's API_KEY when the backend requires one.
+const API_KEY: string = import.meta.env.VITE_API_KEY ?? ''
 
 function messageFromDetail(detail: unknown): string | null {
   if (typeof detail === 'string') return detail
@@ -77,7 +82,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     response = await fetch(`${API_BASE}${path}`, {
       ...init,
-      headers: { 'Content-Type': 'application/json', ...init?.headers },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(API_KEY ? { 'X-API-Key': API_KEY } : {}),
+        ...init?.headers,
+      },
     })
   } catch {
     throw new ApiError('Could not reach the research server. Check that the backend is running.', 0)
