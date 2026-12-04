@@ -78,6 +78,10 @@ Tests use fake search and LLM clients, so they run offline and need no API keys.
   before any page is fetched. Only the `MAX_SOURCES_PER_JOB` most relevant (default
   30) are kept and fetched. Without a Voyage key, the first results in search order
   are kept.
+- Image and video results for the question are returned with each job (up to
+  `MAX_MEDIA_RESULTS` of each type, default 10) and shown in the Sources tab.
+  They are never sent to a model. No safe-search, date or language filters are
+  applied beyond SearXNG's own defaults.
 - Search results, page text and model replies are cached in memory for
   `CACHE_TTL_SECONDS` (default 1 hour), so a repeated question costs far fewer
   calls. Set it to 0 to turn caching off. Caches are lost on restart.
