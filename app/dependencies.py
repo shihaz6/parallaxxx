@@ -9,6 +9,7 @@ from functools import lru_cache
 from app.agent.browser import BrowserFetcher
 from app.agent.cache import CachingSearch, TTLCache
 from app.agent.embeddings import CachingEmbedder, Embedder, VoyageEmbedder
+from app.agent.speech import GroqSpeech
 from app.agent.chat import ChatBackend
 from app.agent.fetcher import PageFetcher
 from app.agent.llm import ResearchLLM
@@ -105,6 +106,21 @@ def get_llm() -> ResearchLLM:
         writer=writer,
         max_writer_chars=settings.max_writer_chars,
     )
+
+
+@lru_cache
+def get_briefing_cache() -> TTLCache[str, bytes]:
+    # Briefings are cached per job. Keep few entries: each one is an audio file.
+    settings = get_settings()
+    return TTLCache(settings.cache_ttl_seconds, 20)
+
+
+@lru_cache
+def get_speech() -> GroqSpeech | None:
+    settings = get_settings()
+    if not settings.groq_api_key:
+        return None
+    return GroqSpeech(api_key=settings.groq_api_key, model=settings.speech_model, voice=settings.speech_voice)
 
 
 @lru_cache
