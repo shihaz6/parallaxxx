@@ -65,6 +65,11 @@ Tests use fake search and LLM clients, so they run offline and need no API keys.
   are read as well as HTML. The first 30 pages of each PDF are used, up to 20 MB.
   Scanned PDFs without a text layer, and encrypted PDFs that need a password, fall
   back to the search snippet.
+- Long documents (over `MAX_DOCUMENT_CHARS`, default 100,000 characters) are
+  embedded with Voyage AI (`VOYAGE_API_KEY`). The passages closest to the question
+  are sent to the model, up to the normal per-source limit. Without a key, long
+  documents keep their opening text. Only documents longer than the per-source
+  limit are embedded, so most jobs make no embedding calls.
 - Search results, page text and model replies are cached in memory for
   `CACHE_TTL_SECONDS` (default 1 hour), so a repeated question costs far fewer
   calls. Set it to 0 to turn caching off. Caches are lost on restart.
