@@ -47,7 +47,7 @@ PLANNER_SYSTEM = (
 COVERAGE_SYSTEM = (
     "You judge whether a set of web sources is enough to answer a research "
     "question. Return only a JSON object with two keys: \"sufficient\" (true or "
-    "false) and \"follow_up_queries\" (an array of up to 3 new, specific search "
+    "false) and \"follow_up_queries\" (an array of up to 4 new, specific search "
     "queries that would fill the gaps; empty when sufficient is true). Do not "
     "repeat queries that were already run."
 )
