@@ -3,6 +3,7 @@ import ReactMarkdown from 'react-markdown'
 import {
   ApiError,
   createResearchJob,
+  getBriefingAudio,
   getResearchJob,
   listResearchJobs,
   type JobStatus,
@@ -120,10 +121,61 @@ function ReportView({ job }: { job: ResearchJob | null }) {
   return (
     <>
       <VerificationNotice job={job} />
+      <div className={`${box} mb-4 p-4`}>
+        <BriefingPlayer key={job.id} jobId={job.id} />
+      </div>
       <article className={`${box} p-6 sm:p-8`}>
         <ReactMarkdown components={markdownComponents}>{job.report}</ReactMarkdown>
       </article>
     </>
+  )
+}
+
+function BriefingPlayer({ jobId }: { jobId: string }) {
+  const [audioUrl, setAudioUrl] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  // Release the previous audio object when a new one replaces it, and on unmount.
+  useEffect(() => {
+    return () => {
+      if (audioUrl) URL.revokeObjectURL(audioUrl)
+    }
+  }, [audioUrl])
+
+  async function load() {
+    setLoading(true)
+    setError(null)
+    try {
+      const blob = await getBriefingAudio(jobId)
+      setAudioUrl(URL.createObjectURL(blob))
+    } catch (err) {
+      setError(messageOf(err))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  if (audioUrl) {
+    return (
+      <div>
+        <p className="mb-2 text-sm font-semibold text-[#284f3c]">Audio briefing</p>
+        <audio controls src={audioUrl} className="w-full" />
+      </div>
+    )
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <button
+        type="button"
+        onClick={load}
+        disabled={loading}
+        className={`${focus} rounded-md border border-[#c9cdbf] bg-white px-3 py-1.5 text-sm font-semibold text-[#284f3c] hover:bg-[#eef0e7] disabled:opacity-60`}
+      >
+        {loading ? 'Preparing audio…' : 'Listen to the briefing'}
+      </button>
+      {error && <span className="text-sm text-[#a2362b]">{error}</span>}
+    </div>
   )
 }
 
