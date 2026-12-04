@@ -17,7 +17,8 @@ export function reportMarkdown(job: ResearchJob): string {
   const list = job.sources
     .map((source, index) => {
       const title = (source.title || source.url).replace(/[[\]]/g, (char) => `\\${char}`)
-      const url = source.url.replace(/[()\s]/g, (char) => encodeURIComponent(char))
+      // encodeURIComponent leaves parentheses alone, and a bare ) would end the Markdown link early.
+      const url = source.url.replace(/[()\s]/g, (char) => (char === '(' ? '%28' : char === ')' ? '%29' : encodeURIComponent(char)))
       return `${index + 1}. [${title}](${url})`
     })
     .join('\n')
