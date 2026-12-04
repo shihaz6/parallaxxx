@@ -19,6 +19,7 @@ from urllib.parse import urlparse
 import httpx
 from pypdf import PdfReader
 
+from app.agent.urlguard import UnsafeURLError, check_public_url, public_only_hook
 from app.agent.youtube import OEMBED_URL, transcript_text, video_id_from_url
 
 logger = logging.getLogger(__name__)
@@ -49,6 +50,8 @@ class PageFetcher:
                 "User-Agent": USER_AGENT,
                 "Accept": "text/html,application/xhtml+xml,application/pdf",
             },
+            # Every request, including each redirect hop, must resolve to a public address.
+            event_hooks={"request": [public_only_hook()]},
         )
         self._max_bytes = max_bytes
         self._max_pdf_bytes = max_pdf_bytes
@@ -71,6 +74,7 @@ class PageFetcher:
 
         async with self._semaphore:
             try:
+                await check_public_url(url)
                 async with self._client.stream("GET", url) as response:
                     if response.status_code >= 400:
                         logger.info("Page %s returned HTTP %d", url, response.status_code)
@@ -85,6 +89,8 @@ class PageFetcher:
                         return _as_html(text) if text else None
                     logger.info("Page %s is neither HTML nor PDF", url)
                     return None
+            except UnsafeURLError as exc:
+                logger.info("Refusing to fetch %s: %s", url, exc)
             except httpx.HTTPError as exc:
                 logger.info("Could not fetch %s: %s", url, exc)
             except Exception:  # never let one bad page break the research job
