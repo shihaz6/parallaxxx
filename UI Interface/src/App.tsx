@@ -27,7 +27,7 @@ import {
 const POLL_INTERVAL_MS = 2000
 const focus = 'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#315abb]'
 const box = 'rounded-xl border border-[#dedfd7] bg-[#fffefa]'
-const tabs = ['Report', 'Sources', 'Claim map'] as const
+const tabs = ['Report', 'Sources', 'Claim map', 'Framing'] as const
 type Tab = (typeof tabs)[number]
 
 function Mark() {
@@ -514,6 +514,67 @@ function ClaimMapView({ job }: { job: ResearchJob | null }) {
   )
 }
 
+// A publisher is the channel name for YouTube sources, or the site host for everything else.
+function groupByPublisher(sources: Source[]): { name: string; items: { source: Source; number: number }[] }[] {
+  const groups = new Map<string, { name: string; items: { source: Source; number: number }[] }>()
+  sources.forEach((source, index) => {
+    const name = source.publisher?.trim() || hostOf(source.url)
+    const key = name.toLowerCase()
+    const group = groups.get(key) ?? { name, items: [] }
+    group.items.push({ source, number: index + 1 })
+    groups.set(key, group)
+  })
+  return [...groups.values()].sort(
+    (a, b) => b.items.length - a.items.length || a.name.localeCompare(b.name),
+  )
+}
+
+function FramingView({ job }: { job: ResearchJob | null }) {
+  if (!job) return <Notice tone="info">No research selected.</Notice>
+  if (job.sources.length === 0) {
+    return <Notice tone="info">{isActive(job.status) ? 'Sources will appear as they are found.' : 'No sources were recorded for this question.'}</Notice>
+  }
+  const groups = groupByPublisher(job.sources)
+  return (
+    <div className="space-y-4">
+      <p className="text-sm leading-6 text-[#515a50]">
+        {job.sources.length} {job.sources.length === 1 ? 'source' : 'sources'} from {groups.length}{' '}
+        {groups.length === 1 ? 'publisher' : 'publishers'}. Compare how each outlet, channel or site frames the question.
+      </p>
+      {groups.map((group) => (
+        <section key={group.name} className={`${box} p-5`}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="text-base font-semibold">{group.name}</h3>
+            <span className="rounded-full bg-[#eef0e7] px-2.5 py-1 text-xs font-semibold text-[#385744]">
+              {group.items.length} {group.items.length === 1 ? 'source' : 'sources'}
+            </span>
+          </div>
+          <ul className="mt-3 divide-y divide-[#e1e3da]">
+            {group.items.map(({ source, number }) => (
+              <li key={`${source.url}-${number}`} className="flex gap-3 py-3">
+                <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-md bg-[#eef0e7] text-xs font-bold text-[#385744]">
+                  {number}
+                </span>
+                <div className="min-w-0">
+                  <a
+                    href={source.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={`${focus} text-sm font-semibold text-[#284f3c] underline underline-offset-4`}
+                  >
+                    {source.title || source.url}
+                  </a>
+                  {source.snippet && <p className="mt-1 text-sm leading-6 text-[#515a50]">{source.snippet}</p>}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )
+}
+
 export default function App() {
   const [jobs, setJobs] = useState<ResearchJobSummary[]>([])
   const [activeId, setActiveId] = useState<string | null>(null)
@@ -709,6 +770,7 @@ export default function App() {
           <div className="min-w-0">
             {job && tab === 'Sources' && <SourcesView job={job} />}
             {job && tab === 'Claim map' && <ClaimMapView job={job} />}
+            {job && tab === 'Framing' && <FramingView job={job} />}
             {(!job || tab === 'Report') && <ReportView job={job} />}
           </div>
 
