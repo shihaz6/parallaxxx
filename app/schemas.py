@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from enum import Enum
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -40,6 +41,17 @@ class Claim(BaseModel):
     sources: list[int] = []
 
 
+class MediaItem(BaseModel):
+    """An image or video result returned with a job. It is shown in the output and never sent to a model."""
+
+    kind: Literal["image", "video"]
+    title: str = ""
+    # The page the image or video is on
+    url: str
+    thumbnail_url: str | None = None
+    engine: str = ""
+
+
 class ResearchJob(BaseModel):
     id: str
     query: str
@@ -56,6 +68,8 @@ class ResearchJob(BaseModel):
     verification_issues: list[str] = []
     # Claim map for the report. Empty when it was not built for this job.
     claims: list[Claim] = []
+    # Image and video results for the question. Not used by any model.
+    media: list[MediaItem] = []
     error: str | None = None
 
 
