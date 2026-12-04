@@ -76,6 +76,11 @@ class Settings(BaseSettings):
     rate_limit_window_seconds: int = 60
     # How many research jobs may be queued or running at once. 0 means no limit.
     max_concurrent_jobs: int = 3
+    # Most jobs kept in memory. The oldest finished jobs are dropped when the limit is reached.
+    max_stored_jobs: int = 500
+    # When set, every research endpoint requires this value in the X-API-Key header.
+    # Empty means no authentication, which is only safe on a machine you control.
+    api_key: str = ""
 
     cors_origins: str = "http://localhost:3000,http://localhost:5173"
 
