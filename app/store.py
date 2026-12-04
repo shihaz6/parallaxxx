@@ -33,6 +33,10 @@ class JobStore:
     def get(self, job_id: str) -> ResearchJob | None:
         return self._jobs.get(job_id)
 
+    def count_active(self) -> int:
+        """Jobs that are queued or running. Counts without copying or sorting the jobs."""
+        return sum(1 for job in self._jobs.values() if job.status in (JobStatus.PENDING, JobStatus.RUNNING))
+
     def list(self) -> list[ResearchJob]:
         return sorted(self._jobs.values(), key=lambda job: job.created_at, reverse=True)
 
