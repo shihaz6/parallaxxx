@@ -148,6 +148,7 @@ def get_research_runner() -> ResearchRunner:
         max_document_chars=settings.max_document_chars,
         embedder=get_embedder(),
         max_sources=settings.max_sources_per_job,
+        max_media_results=settings.max_media_results,
     )
 
 
