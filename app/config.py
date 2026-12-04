@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     max_report_revisions: int = 2
     # Checking the report against its sources costs extra writer-model calls, so it is off by default
     verify_reports: bool = False
-    # One extra writer call per job that splits the report into claims with confidence scores
+    # Splits the report into claims with confidence scores. Runs on the planner, so it adds no paid writer call
     build_claim_map: bool = False
 
     # Page fetching: cleaned text is capped per page; fetches time out after this many seconds
