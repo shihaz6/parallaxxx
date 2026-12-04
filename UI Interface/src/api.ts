@@ -29,7 +29,16 @@ export interface ResearchJob {
   sources: Source[]
   report: string | null
   claims: Claim[]
+  media: MediaItem[]
   error: string | null
+}
+
+export interface MediaItem {
+  kind: 'image' | 'video'
+  title: string
+  url: string
+  thumbnail_url: string | null
+  engine: string
 }
 
 export interface ResearchJobSummary {
