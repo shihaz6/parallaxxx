@@ -52,8 +52,7 @@ async def create_research_job(
     runner: ResearchRunner = Depends(get_research_runner),
     concurrency_limit: int = Depends(get_concurrency_limit),
 ) -> ResearchJob:
-    active = sum(1 for job in store.list() if job.status in (JobStatus.PENDING, JobStatus.RUNNING))
-    if concurrency_limit and active >= concurrency_limit:
+    if concurrency_limit and store.count_active() >= concurrency_limit:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many research jobs are running. Try again when one finishes.",
