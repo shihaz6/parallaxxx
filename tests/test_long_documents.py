@@ -113,5 +113,7 @@ def test_short_documents_are_not_embedded(store):
     job = store.create("short documents only")
     asyncio.run(runner.run(job.id))
 
-    assert calls == []
+    # Ranking embeds titles and snippets only; a short page's text is never split and embedded.
+    embedded = [text for batch in calls for text in batch]
+    assert not any("A short page about the filing." in text for text in embedded)
     assert "A short page about the filing." in writer_text(llm)
