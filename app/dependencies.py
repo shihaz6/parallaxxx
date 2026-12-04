@@ -80,6 +80,7 @@ def _api_key_for(provider: str, settings) -> str:
     return {
         "openrouter": settings.openrouter_api_key,
         "groq": settings.groq_api_key,
+        "opencode": settings.opencode_api_key,
     }.get(provider.lower(), "")
 
 
