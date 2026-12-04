@@ -147,6 +147,7 @@ def get_research_runner() -> ResearchRunner:
         page_cache=get_page_cache(),
         max_document_chars=settings.max_document_chars,
         embedder=get_embedder(),
+        max_sources=settings.max_sources_per_job,
     )
 
 
