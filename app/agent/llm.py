@@ -6,11 +6,14 @@ model and provider from the report writer.
 """
 
 import json
+import logging
 import re
 from dataclasses import dataclass, field
 
 from app.agent.chat import ChatBackend, ChatError
 from app.schemas import Claim, Source
+
+logger = logging.getLogger(__name__)
 
 
 class LLMError(RuntimeError):
@@ -64,11 +67,32 @@ MAX_CLAIMS = 30
 # Characters of each source sent to the planner for the claim map.
 CLAIM_EXCERPT_CHARS = 600
 
+# A refusing model may still return valid JSON, for example ["refused"]. Treat
+# these as no queries so the question itself is searched instead.
+_REFUSAL_WORDS = frozenset({"refused", "refusal", "refuse", "cannot", "can't", "sorry", "unable"})
+_REFUSAL_PREFIXES = (
+    "i'm sorry",
+    "i am sorry",
+    "i can't",
+    "i cannot",
+    "i won't",
+    "i will not",
+    "unable to",
+)
+
+
+def _is_refusal_query(query: str) -> bool:
+    text = query.strip().lower()
+    return text in _REFUSAL_WORDS or text.startswith(_REFUSAL_PREFIXES)
+
+
 WRITER_SYSTEM = (
     "You are a careful research analyst. Write a clear, well structured report "
     "in Markdown that answers the research question using ONLY the numbered "
-    "sources provided. Cite sources inline as [1], [2], etc. If the sources do "
-    "not cover something, say so instead of guessing. End with a 'Sources' list."
+    "sources provided. Every factual sentence must cite at least one source "
+    "inline using bracketed numbers, for example [1] or [2, 3]. If the sources "
+    "do not cover something, say so instead of guessing. Do not write a separate "
+    "numbered list of sources; the sources are shown alongside the report."
 )
 
 
@@ -78,9 +102,15 @@ class ResearchLLM:
     `planner` runs query planning and coverage checks. `writer` writes the report.
     """
 
-    def __init__(self, planner: ChatBackend, writer: ChatBackend) -> None:
+    def __init__(
+        self,
+        planner: ChatBackend,
+        writer: ChatBackend,
+        max_writer_chars: int = 0,
+    ) -> None:
         self._planner = planner
         self._writer = writer
+        self._max_writer_chars = max_writer_chars
 
     async def plan_queries(self, question: str, max_queries: int) -> list[str]:
         prompt = (
@@ -88,9 +118,18 @@ class ResearchLLM:
             f"Return at most {max_queries} search queries as a JSON array of strings."
         )
         text = await self._call(self._planner, PLANNER_SYSTEM, prompt, max_tokens=500)
-        queries = _extract_json(text, "[", "]", list, "Planner")
-        cleaned = _clean_queries(queries)
+        try:
+            queries = _extract_json(text, "[", "]", list, "Planner")
+        except LLMError:
+            # A refusal or malformed reply should not fail the job. Searching the
+            # question directly still gives the writer something to work from.
+            queries = []
+        cleaned = [q for q in _clean_queries(queries) if not _is_refusal_query(q)]
         if not cleaned:
+            fallback = question.strip()
+            if fallback:
+                logger.warning("Planner returned no usable queries; searching the question directly")
+                return [fallback]
             raise LLMError("Planner returned no usable search queries")
         return cleaned[:max_queries]
 
@@ -112,7 +151,9 @@ class ResearchLLM:
         data = _extract_json(text, "{", "}", dict, "Coverage check")
 
         sufficient = bool(data.get("sufficient", False))
-        follow_ups = _clean_queries(data.get("follow_up_queries", []))
+        follow_ups = [
+            q for q in _clean_queries(data.get("follow_up_queries", [])) if not _is_refusal_query(q)
+        ]
         already_run = {q.lower() for q in queries_run}
         follow_ups = [q for q in follow_ups if q.lower() not in already_run]
         return CoverageAssessment(
@@ -126,7 +167,10 @@ class ResearchLLM:
         sources: list[Source],
         revision_notes: list[str] | None = None,
     ) -> str:
-        prompt = f"Research question: {question}\n\nSources:\n{_format_sources(sources)}"
+        prompt = (
+            f"Research question: {question}\n\n"
+            f"Sources:\n{_format_sources(sources, total_chars=self._max_writer_chars)}"
+        )
         if revision_notes:
             notes = "\n".join(f"- {note}" for note in revision_notes)
             prompt += (
@@ -168,7 +212,7 @@ class ResearchLLM:
         """Ask the writer model whether every claim in the report agrees with the sources."""
         prompt = (
             f"Research question: {question}\n\n"
-            f"Sources:\n{_format_sources(sources)}\n\n"
+            f"Sources:\n{_format_sources(sources, total_chars=self._max_writer_chars)}\n\n"
             f"Report:\n{report}\n\n"
             "Check each factual claim in the report against the sources. Return only a JSON "
             "object: {\"agrees\": true or false, \"issues\": [short descriptions of any claim "
@@ -191,7 +235,15 @@ class ResearchLLM:
 COVERAGE_EXCERPT_CHARS = 400
 
 
-def _format_sources(sources: list[Source], max_chars: int | None = None) -> str:
+def _format_sources(
+    sources: list[Source],
+    max_chars: int | None = None,
+    total_chars: int = 0,
+) -> str:
+    """Format sources for a prompt. `total_chars` splits a character budget evenly across sources."""
+    if total_chars and sources:
+        max_chars = max(1, total_chars // len(sources))
+
     def body(source: Source) -> str:
         text = source.text
         return text if max_chars is None else text[:max_chars]
