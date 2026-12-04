@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     max_report_revisions: int = 2
     # Checking the report against its sources costs extra writer-model calls, so it is off by default
     verify_reports: bool = False
+    # One extra writer call per job that splits the report into claims with confidence scores
+    build_claim_map: bool = False
 
     # Page fetching: cleaned text is capped per page; fetches time out after this many seconds
     max_page_chars: int = 6000
