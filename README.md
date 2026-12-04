@@ -95,6 +95,11 @@ Tests use fake search and LLM clients, so they run offline and need no API keys.
   Limitation: a host's DNS answer could change between the check and the request.
 - The job store keeps at most `MAX_STORED_JOBS` jobs (default 500). When full, the
   oldest finished jobs are dropped. Running jobs are never dropped.
+- Audio briefing: `GET /api/research/{id}/briefing.wav` reads a finished report aloud
+  with Groq's speech model (uses `GROQ_API_KEY`). The text is cut to `BRIEFING_MAX_CHARS`
+  (default 3000) at sentence boundaries, split into pieces Groq accepts (200 characters
+  each), and joined into one WAV file. It is generated on first request and cached. The
+  Report tab has a Listen button. Groq bills per character.
 - Set `API_KEY` to require an `X-API-Key` header on `/api/research` endpoints. The UI
   sends it when `VITE_API_KEY` is set in `UI Interface/.env`. `/health` stays open.
 - Transient failures (rate limits, 5xx responses, dropped connections) from the
