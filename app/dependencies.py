@@ -7,6 +7,7 @@ Routes depend on these functions, so tests can replace them with
 from functools import lru_cache
 
 from app.agent.browser import BrowserFetcher
+from app.agent.cache import CachingSearch, TTLCache
 from app.agent.chat import ChatBackend
 from app.agent.fetcher import PageFetcher
 from app.agent.llm import ResearchLLM
@@ -19,12 +20,11 @@ from app.agent.search import (
     TavilySearch,
 )
 from app.config import get_settings
+from app.ratelimit import SlidingWindowLimiter
 from app.store import JobStore, get_store
 
 
-@lru_cache
-def get_search_provider() -> SearchProvider:
-    settings = get_settings()
+def _build_search_provider(settings) -> SearchProvider:
     provider = settings.search_provider.lower()
     if provider == "searxng":
         return SearXNGSearch(base_url=settings.searxng_url)
@@ -36,6 +36,44 @@ def get_search_provider() -> SearchProvider:
     if provider == "tavily":
         return TavilySearch(api_key=settings.tavily_api_key)
     raise SearchError(f"Unknown SEARCH_PROVIDER {settings.search_provider!r}")
+
+
+@lru_cache
+def get_search_cache() -> TTLCache:
+    settings = get_settings()
+    return TTLCache(settings.cache_ttl_seconds, settings.cache_max_entries)
+
+
+@lru_cache
+def get_page_cache() -> TTLCache:
+    settings = get_settings()
+    return TTLCache(settings.cache_ttl_seconds, settings.cache_max_entries)
+
+
+@lru_cache
+def get_llm_cache() -> TTLCache:
+    settings = get_settings()
+    return TTLCache(settings.cache_ttl_seconds, settings.cache_max_entries)
+
+
+@lru_cache
+def get_search_provider() -> SearchProvider:
+    settings = get_settings()
+    return CachingSearch(
+        _build_search_provider(settings),
+        get_search_cache(),
+        provider_name=settings.search_provider.lower(),
+    )
+
+
+@lru_cache
+def get_rate_limiter() -> SlidingWindowLimiter:
+    settings = get_settings()
+    return SlidingWindowLimiter(settings.rate_limit_requests, settings.rate_limit_window_seconds)
+
+
+def get_concurrency_limit() -> int:
+    return get_settings().max_concurrent_jobs
 
 
 def _api_key_for(provider: str, settings) -> str:
@@ -52,11 +90,13 @@ def get_llm() -> ResearchLLM:
         provider=settings.planner_provider,
         model=settings.planner_model,
         api_key=_api_key_for(settings.planner_provider, settings),
+        cache=get_llm_cache(),
     )
     writer = ChatBackend(
         provider=settings.writer_provider,
         model=settings.writer_model,
         api_key=_api_key_for(settings.writer_provider, settings),
+        cache=get_llm_cache(),
     )
     return ResearchLLM(planner=planner, writer=writer)
 
@@ -94,6 +134,7 @@ def get_research_runner() -> ResearchRunner:
         max_report_revisions=settings.max_report_revisions,
         verify_reports=settings.verify_reports,
         build_claim_map=settings.build_claim_map,
+        page_cache=get_page_cache(),
     )
 
 
