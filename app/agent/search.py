@@ -5,7 +5,7 @@ from typing import Protocol
 import httpx
 
 from app.agent.retry import send_with_retry
-from app.schemas import Source
+from app.schemas import MediaItem, Source
 
 TAVILY_URL = "https://api.tavily.com/search"
 GOOGLE_CSE_URL = "https://www.googleapis.com/customsearch/v1"
@@ -62,6 +62,41 @@ class SearXNGSearch:
             for item in results[:max_results]
             if item.get("url")
         ]
+
+    async def search_media(self, query: str, max_results: int) -> list[MediaItem]:
+        """Image and video results for the query. These are returned to the caller, never to a model."""
+        items: list[MediaItem] = []
+        seen: set[str] = set()
+        for category, kind in (("images", "image"), ("videos", "video")):
+            try:
+                response = await send_with_retry(
+                    lambda c=category: self._client.get(
+                        self._search_url,
+                        params={"q": query, "format": "json", "categories": c},
+                        headers={"Accept": "application/json"},
+                    )
+                )
+                response.raise_for_status()
+                results = response.json().get("results", [])
+            except (httpx.HTTPError, ValueError) as exc:
+                raise SearchError(f"SearXNG {category} search failed for {query!r}: {exc}") from exc
+
+            for item in results[:max_results]:
+                url = item.get("url")
+                if not url or url in seen:
+                    continue
+                seen.add(url)
+                thumbnail = item.get("thumbnail_src") or item.get("thumbnail") or item.get("img_src")
+                items.append(
+                    MediaItem(
+                        kind=kind,
+                        title=item.get("title") or url,
+                        url=url,
+                        thumbnail_url=thumbnail or None,
+                        engine=item.get("engine", ""),
+                    )
+                )
+        return items
 
 
 class GoogleCSESearch:
