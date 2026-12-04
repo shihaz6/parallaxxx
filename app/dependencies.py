@@ -6,6 +6,8 @@ Routes depend on these functions, so tests can replace them with
 
 from functools import lru_cache
 
+from redis import Redis
+
 from app.agent.browser import BrowserFetcher
 from app.agent.cache import CachingSearch, TTLCache
 from app.agent.embeddings import CachingEmbedder, Embedder, VoyageEmbedder
@@ -23,6 +25,7 @@ from app.agent.search import (
 )
 from app.config import get_settings
 from app.ratelimit import SlidingWindowLimiter
+from app.redis_backend import RedisSlidingWindowLimiter, RedisTTLCache
 from app.store import JobStore, get_store
 
 
@@ -41,21 +44,31 @@ def _build_search_provider(settings) -> SearchProvider:
 
 
 @lru_cache
-def get_search_cache() -> TTLCache:
+def get_redis_client() -> Redis:
+    return Redis.from_url(get_settings().redis_url)
+
+
+def _ttl_cache(namespace: str, max_entries: int) -> TTLCache | RedisTTLCache:
+    """A TTL cache in memory, or in Redis when REDIS_URL is set. Both have the same interface."""
     settings = get_settings()
-    return TTLCache(settings.cache_ttl_seconds, settings.cache_max_entries)
+    if settings.redis_url:
+        return RedisTTLCache(get_redis_client(), settings.cache_ttl_seconds, namespace)
+    return TTLCache(settings.cache_ttl_seconds, max_entries)
+
+
+@lru_cache
+def get_search_cache() -> TTLCache:
+    return _ttl_cache("search", get_settings().cache_max_entries)
 
 
 @lru_cache
 def get_page_cache() -> TTLCache:
-    settings = get_settings()
-    return TTLCache(settings.cache_ttl_seconds, settings.cache_max_entries)
+    return _ttl_cache("page", get_settings().cache_max_entries)
 
 
 @lru_cache
 def get_llm_cache() -> TTLCache:
-    settings = get_settings()
-    return TTLCache(settings.cache_ttl_seconds, settings.cache_max_entries)
+    return _ttl_cache("llm", get_settings().cache_max_entries)
 
 
 @lru_cache
@@ -69,8 +82,12 @@ def get_search_provider() -> SearchProvider:
 
 
 @lru_cache
-def get_rate_limiter() -> SlidingWindowLimiter:
+def get_rate_limiter() -> SlidingWindowLimiter | RedisSlidingWindowLimiter:
     settings = get_settings()
+    if settings.redis_url:
+        return RedisSlidingWindowLimiter(
+            get_redis_client(), settings.rate_limit_requests, settings.rate_limit_window_seconds
+        )
     return SlidingWindowLimiter(settings.rate_limit_requests, settings.rate_limit_window_seconds)
 
 
@@ -111,8 +128,7 @@ def get_llm() -> ResearchLLM:
 @lru_cache
 def get_briefing_cache() -> TTLCache[str, bytes]:
     # Briefings are cached per job. Keep few entries: each one is an audio file.
-    settings = get_settings()
-    return TTLCache(settings.cache_ttl_seconds, 20)
+    return _ttl_cache("briefing", 20)
 
 
 @lru_cache
@@ -125,8 +141,7 @@ def get_speech() -> GroqSpeech | None:
 
 @lru_cache
 def get_embedding_cache() -> TTLCache:
-    settings = get_settings()
-    return TTLCache(settings.cache_ttl_seconds, settings.cache_max_entries)
+    return _ttl_cache("embedding", get_settings().cache_max_entries)
 
 
 @lru_cache
