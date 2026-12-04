@@ -82,6 +82,9 @@ class ResearchRunner:
             raise KeyError(f"Unknown research job {job_id}")
 
         self._store.update(job_id, status=JobStatus.RUNNING)
+        # Image and video search runs alongside research and is collected once the report is done.
+        # Images and videos go on the job for display only. They are never passed to a model.
+        media_task = asyncio.create_task(self._find_media(job.query))
         try:
             sources = await self._research(job_id, job.query)
             if not sources:
@@ -90,8 +93,7 @@ class ResearchRunner:
             sources = await self._fit_for_writer(job.query, sources)
             report, verified, issues = await self._write_verified_report(job.query, sources)
             claims = await self._build_claims(job.query, sources, report)
-            # Images and videos go on the job for display only. They are never passed to a model.
-            media = await self._find_media(job.query)
+            media = await media_task
             return self._store.update(
                 job_id,
                 status=JobStatus.COMPLETED,
@@ -102,6 +104,7 @@ class ResearchRunner:
                 media=media,
             )
         except Exception as exc:  # record any failure on the job instead of crashing the worker
+            media_task.cancel()
             logger.exception("Research job %s failed", job_id)
             return self._store.update(job_id, status=JobStatus.FAILED, error=str(exc))
 
