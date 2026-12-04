@@ -15,7 +15,7 @@ class FailingVerifierLLM(FakeLLM):
         raise LLMError("verifier unavailable")
 
 
-def run_job(store, llm, max_revisions: int = 2):
+def run_job(store, llm, max_revisions: int = 2, verify_reports: bool = True):
     search = FakeSearch(results={"query one": [Source(title="A", url="https://a.example", snippet="s")]})
     runner = ResearchRunner(
         store=store,
@@ -25,9 +25,26 @@ def run_job(store, llm, max_revisions: int = 2):
         max_results_per_query=5,
         max_research_rounds=1,
         max_report_revisions=max_revisions,
+        verify_reports=verify_reports,
     )
     job = store.create("Is the report checked?")
     return asyncio.run(runner.run(job.id))
+
+
+def test_verification_off_skips_checker_and_revisions(store):
+    llm = FakeLLM(
+        queries=["query one"],
+        verifications=[VerificationResult(agrees=False, issues=["claim X not in sources"])],
+    )
+
+    job = run_job(store, llm, verify_reports=False)
+
+    assert job.status == JobStatus.COMPLETED
+    assert job.report == "Report [1]."
+    assert job.verified is None
+    assert job.verification_issues == []
+    assert llm.verify_calls == 0
+    assert llm.revision_calls == [[]]  # only the initial write
 
 
 def test_agreeing_report_is_verified_without_revisions(store):
