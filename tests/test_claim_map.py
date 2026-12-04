@@ -21,8 +21,29 @@ SOURCES = [Source(title="A", url="https://a.example", snippet="alpha"), Source(t
 
 
 def extract(reply: str) -> list[Claim]:
-    llm = ResearchLLM(planner=ReplyBackend("[]"), writer=ReplyBackend(reply))
+    llm = ResearchLLM(planner=ReplyBackend(reply), writer=ReplyBackend("writer should not run"))
     return asyncio.run(llm.extract_claims("question", SOURCES, "Report [1]."))
+
+
+def test_claim_map_runs_on_the_planner_not_the_writer():
+    class CountingBackend(ReplyBackend):
+        def __init__(self, reply: str) -> None:
+            super().__init__(reply)
+            self.calls = 0
+
+        async def complete(self, system: str, prompt: str, max_tokens: int) -> str:
+            self.calls += 1
+            return self.reply
+
+    planner = CountingBackend('[{"claim": "Alpha.", "confidence": 0.7, "sources": [1]}]')
+    writer = CountingBackend("writer should not run")
+    llm = ResearchLLM(planner=planner, writer=writer)
+
+    claims = asyncio.run(llm.extract_claims("question", SOURCES, "Report [1]."))
+
+    assert [c.text for c in claims] == ["Alpha."]
+    assert planner.calls == 1
+    assert writer.calls == 0
 
 
 def test_parses_claims_with_confidence_and_sources():
