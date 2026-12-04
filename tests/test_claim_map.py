@@ -62,6 +62,16 @@ def test_skips_malformed_items_and_keeps_the_rest():
     assert [c.text for c in claims] == ["Good one."]
 
 
+def test_keeps_valid_claims_around_a_malformed_one():
+    reply = (
+        '[{"claim": "Good A.", "confidence": 0.9, "sources": [1]}, '
+        '{"claim": "Bad "quote" here.", "confidence": 0.5, "sources": [2]}, '
+        '{"claim": "Good B.", "confidence": 0.3, "sources": []}]'
+    )
+
+    assert [c.text for c in extract(reply)] == ["Good A.", "Good B."]
+
+
 def test_accepts_array_wrapped_in_code_fence():
     reply = '```json\n[{"claim": "Gamma.", "confidence": 0.6, "sources": [1]}]\n```'
 
