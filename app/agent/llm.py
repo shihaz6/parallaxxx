@@ -145,7 +145,8 @@ class ResearchLLM:
             "List the factual claims in the report. Return only a JSON array of objects: "
             "{\"claim\": text, \"confidence\": number from 0 to 1, \"sources\": [source numbers]}."
         )
-        text = await self._call(self._writer, CLAIMS_SYSTEM, prompt, max_tokens=2000)
+        # Up to MAX_CLAIMS claim objects with their source numbers need more room than a short reply.
+        text = await self._call(self._writer, CLAIMS_SYSTEM, prompt, max_tokens=4000)
         items = _extract_json(text, "[", "]", list, "Claim map")
         return _claims_from_items(items, source_count=len(sources))
 
