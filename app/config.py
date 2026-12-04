@@ -76,6 +76,11 @@ class Settings(BaseSettings):
     # 0 turns caching off. Each cache holds at most cache_max_entries entries.
     cache_ttl_seconds: int = 3600
     cache_max_entries: int = 500
+    # Optional Redis server (e.g. redis://localhost:6379/0). When set, the caches and the
+    # rate limiter are shared through Redis, so several server processes see the same data.
+    # Empty keeps everything in process memory. Values are pickled: only use a Redis server
+    # that nothing but this application can write to.
+    redis_url: str = ""
 
     # Rate limit on POST /api/research: at most rate_limit_requests per client address in each
     # window. 0 turns the limit off.
