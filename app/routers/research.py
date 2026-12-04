@@ -31,6 +31,11 @@ from app.store import JobStore
 router = APIRouter(prefix="/api/research", tags=["research"], dependencies=[Depends(require_api_key)])
 
 
+def can_see(job: ResearchJob, caller: str | None) -> bool:
+    """With no keys configured (caller is None) every job is visible. Otherwise only the owner sees it."""
+    return caller is None or job.owner == caller
+
+
 def enforce_rate_limit(
     http_request: Request,
     limiter: SlidingWindowLimiter = Depends(get_rate_limiter),
@@ -57,29 +62,39 @@ async def create_research_job(
     store: JobStore = Depends(get_job_store),
     runner: ResearchRunner = Depends(get_research_runner),
     concurrency_limit: int = Depends(get_concurrency_limit),
+    caller: str | None = Depends(require_api_key),
 ) -> ResearchJob:
     if concurrency_limit and store.count_active() >= concurrency_limit:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many research jobs are running. Try again when one finishes.",
         )
-    job = store.create(request.query.strip())
+    job = store.create(request.query.strip(), owner=caller)
     background_tasks.add_task(runner.run, job.id)
     return job
 
 
 @router.get("", response_model=list[ResearchJobSummary])
-def list_research_jobs(store: JobStore = Depends(get_job_store)) -> list[ResearchJobSummary]:
+def list_research_jobs(
+    store: JobStore = Depends(get_job_store),
+    caller: str | None = Depends(require_api_key),
+) -> list[ResearchJobSummary]:
     return [
         ResearchJobSummary(id=job.id, query=job.query, status=job.status, created_at=job.created_at)
         for job in store.list()
+        if can_see(job, caller)
     ]
 
 
 @router.get("/{job_id}", response_model=ResearchJob)
-def get_research_job(job_id: str, store: JobStore = Depends(get_job_store)) -> ResearchJob:
+def get_research_job(
+    job_id: str,
+    store: JobStore = Depends(get_job_store),
+    caller: str | None = Depends(require_api_key),
+) -> ResearchJob:
+    # Another user's job gets the same 404 as an unknown id, so ids are not revealed.
     job = store.get(job_id)
-    if job is None:
+    if job is None or not can_see(job, caller):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Research job not found")
     return job
 
@@ -90,10 +105,11 @@ async def get_briefing(
     store: JobStore = Depends(get_job_store),
     speech: GroqSpeech | None = Depends(get_speech),
     cache: TTLCache[str, bytes] = Depends(get_briefing_cache),
+    caller: str | None = Depends(require_api_key),
 ) -> Response:
     """The finished report read aloud, as a WAV file. Generated on first request, then cached."""
     job = store.get(job_id)
-    if job is None:
+    if job is None or not can_see(job, caller):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Research job not found")
     if job.status != JobStatus.COMPLETED or not job.report:
         raise HTTPException(
