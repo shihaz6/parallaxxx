@@ -13,10 +13,13 @@ import asyncio
 import html
 import io
 import logging
+from collections.abc import Callable
 from urllib.parse import urlparse
 
 import httpx
 from pypdf import PdfReader
+
+from app.agent.youtube import OEMBED_URL, transcript_text, video_id_from_url
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +39,9 @@ class PageFetcher:
         max_concurrency: int = 5,
         max_pdf_bytes: int = 20_000_000,
         max_pdf_pages: int = 30,
+        transcript_fetcher: Callable[[str], str | None] | None = None,
     ) -> None:
+        self._transcripts = transcript_fetcher or transcript_text
         self._client = client or httpx.AsyncClient(
             timeout=timeout_seconds,
             follow_redirects=True,
@@ -60,6 +65,10 @@ class PageFetcher:
             logger.info("Skipping non-HTTP URL %s", url)
             return None
 
+        video_id = video_id_from_url(url)
+        if video_id is not None:
+            return await self._youtube_document(url, video_id)
+
         async with self._semaphore:
             try:
                 async with self._client.stream("GET", url) as response:
@@ -81,6 +90,28 @@ class PageFetcher:
             except Exception:  # never let one bad page break the research job
                 logger.exception("Unexpected error fetching %s", url)
         return None
+
+    async def _youtube_document(self, url: str, video_id: str) -> str | None:
+        """The video's captions, prefixed with the publishing channel so its framing can be told apart."""
+        async with self._semaphore:
+            text = await asyncio.to_thread(self._transcripts, video_id)
+            if not text:
+                return None
+            channel = await self._youtube_channel(url)
+        if channel:
+            text = f"Channel: {channel}. {text}"
+        return _as_html(text)
+
+    async def _youtube_channel(self, url: str) -> str | None:
+        """The channel name from YouTube's public oEmbed data. None if it cannot be read."""
+        try:
+            response = await self._client.get(OEMBED_URL, params={"url": url, "format": "json"})
+            response.raise_for_status()
+            name = response.json().get("author_name")
+        except Exception as exc:  # the label is optional; the captions are still useful without it
+            logger.info("No channel name for %s: %s", url, exc)
+            return None
+        return name.strip() if isinstance(name, str) and name.strip() else None
 
 
 def pdf_to_text(data: bytes, max_pages: int) -> str | None:
