@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     # Longest text kept per document before selecting passages. Longer documents are
     # shortened to the passages most relevant to the question (needs VOYAGE_API_KEY).
     max_document_chars: int = 100_000
+    # Most sources kept per job. With embeddings, the ones most relevant to the question are kept.
+    max_sources_per_job: int = 30
 
     # Voyage AI embeddings. Without a key, long documents keep their opening text.
     voyage_api_key: str = ""
