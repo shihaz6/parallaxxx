@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     max_document_chars: int = 100_000
     # Most sources kept per job. With embeddings, the ones most relevant to the question are kept.
     max_sources_per_job: int = 30
+    # Image and video results returned per job (each type separately). They are shown in the output only.
+    max_media_results: int = 10
 
     # Voyage AI embeddings. Without a key, long documents keep their opening text.
     voyage_api_key: str = ""
