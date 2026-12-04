@@ -10,6 +10,14 @@ export interface Source {
   snippet: string
 }
 
+export interface Claim {
+  text: string
+  // 0 to 1: how well the sources support the claim
+  confidence: number
+  // 1-based source numbers, matching the report's citations
+  sources: number[]
+}
+
 export interface ResearchJob {
   id: string
   query: string
@@ -20,6 +28,7 @@ export interface ResearchJob {
   search_queries: string[]
   sources: Source[]
   report: string | null
+  claims: Claim[]
   error: string | null
 }
 
