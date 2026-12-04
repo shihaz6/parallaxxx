@@ -49,6 +49,18 @@ class Settings(BaseSettings):
     # Optional path to a Chromium executable. Empty means use Playwright's bundled build.
     browser_executable_path: str = ""
 
+    # Caching: search results, page text and model replies are reused for this many seconds.
+    # 0 turns caching off. Each cache holds at most cache_max_entries entries.
+    cache_ttl_seconds: int = 3600
+    cache_max_entries: int = 500
+
+    # Rate limit on POST /api/research: at most rate_limit_requests per client address in each
+    # window. 0 turns the limit off.
+    rate_limit_requests: int = 10
+    rate_limit_window_seconds: int = 60
+    # How many research jobs may be queued or running at once. 0 means no limit.
+    max_concurrent_jobs: int = 3
+
     cors_origins: str = "http://localhost:3000,http://localhost:5173"
 
     @property
