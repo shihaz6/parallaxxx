@@ -28,7 +28,7 @@ class JobStore:
         self._jobs: dict[str, ResearchJob] = {}
         self._max_jobs = max_jobs
 
-    def create(self, query: str) -> ResearchJob:
+    def create(self, query: str, owner: str | None = None) -> ResearchJob:
         now = _now()
         job = ResearchJob(
             id=uuid4().hex,
@@ -36,6 +36,7 @@ class JobStore:
             status=JobStatus.PENDING,
             created_at=now,
             updated_at=now,
+            owner=owner,
         )
         self._jobs[job.id] = job
         self._drop_oldest_finished()
