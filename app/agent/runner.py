@@ -16,6 +16,7 @@ import asyncio
 import logging
 
 from app.agent.browser import BrowserFetcher
+from app.agent.cache import TTLCache
 from app.agent.cleaner import html_to_text
 from app.agent.fetcher import PageFetcher
 from app.agent.llm import LLMError, ResearchLLM
@@ -42,12 +43,14 @@ class ResearchRunner:
         max_report_revisions: int = 2,
         verify_reports: bool = True,
         build_claim_map: bool = False,
+        page_cache: TTLCache[str, str] | None = None,
     ) -> None:
         if max_report_revisions < 0:
             raise ValueError("max_report_revisions cannot be negative")
         self._max_revisions = max_report_revisions
         self._verify_reports = verify_reports
         self._build_claim_map = build_claim_map
+        self._page_cache = page_cache
         if max_research_rounds < 1:
             raise ValueError("max_research_rounds must be at least 1")
         self._store = store
@@ -194,12 +197,21 @@ class ResearchRunner:
             return sources
         fetched_urls.update(to_fetch)
 
+        # Pages read recently (in any job) come from the cache instead of being fetched again.
+        cleaned: dict[str, str] = {}
+        if self._page_cache is not None:
+            for url in to_fetch:
+                text = self._page_cache.get(url)
+                if text:
+                    cleaned[url] = text
+        to_fetch = [url for url in to_fetch if url not in cleaned]
+        if not to_fetch:
+            return _with_content(sources, cleaned)
+
         pages = await self._fetcher.fetch_many(to_fetch)
-        cleaned = {
-            url: html_to_text(html, self._max_page_chars)
-            for url, html in pages.items()
-            if html
-        }
+        cleaned.update(
+            {url: html_to_text(html, self._max_page_chars) for url, html in pages.items() if html}
+        )
 
         # Pages with little readable text (JavaScript-rendered, or blocked) get a browser attempt.
         thin = [url for url in to_fetch if len(cleaned.get(url, "")) < self._browser_min_chars]
@@ -212,12 +224,22 @@ class ResearchRunner:
                 if len(text) > len(cleaned.get(url, "")):
                     cleaned[url] = text
 
-        return [
-            source.model_copy(update={"content": cleaned[source.url]})
-            if cleaned.get(source.url)
-            else source
-            for source in sources
-        ]
+        if self._page_cache is not None:
+            for url in to_fetch:
+                if cleaned.get(url):
+                    self._page_cache.set(url, cleaned[url])
+
+        return _with_content(sources, cleaned)
+
+
+def _with_content(sources: list[Source], cleaned: dict[str, str]) -> list[Source]:
+    """Attach cleaned page text to each source that has some. Others keep their snippet."""
+    return [
+        source.model_copy(update={"content": cleaned[source.url]})
+        if cleaned.get(source.url)
+        else source
+        for source in sources
+    ]
 
 
 def _merge_sources(existing: list[Source], new: list[Source]) -> list[Source]:
