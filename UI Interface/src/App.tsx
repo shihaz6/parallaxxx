@@ -13,7 +13,7 @@ import {
 const POLL_INTERVAL_MS = 2000
 const focus = 'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#315abb]'
 const box = 'rounded-xl border border-[#dedfd7] bg-[#fffefa]'
-const tabs = ['Report', 'Sources'] as const
+const tabs = ['Report', 'Sources', 'Claim map'] as const
 type Tab = (typeof tabs)[number]
 
 function Mark() {
@@ -150,6 +150,70 @@ function SourcesView({ job }: { job: ResearchJob | null }) {
         </li>
       ))}
     </ol>
+  )
+}
+
+function confidenceTone(value: number): { label: string; bar: string } {
+  if (value >= 0.75) return { label: 'Strong', bar: 'bg-[#387252]' }
+  if (value >= 0.4) return { label: 'Partial', bar: 'bg-[#b8862b]' }
+  return { label: 'Weak', bar: 'bg-[#a8443a]' }
+}
+
+function ClaimMapView({ job }: { job: ResearchJob | null }) {
+  if (!job) return <Notice tone="info">No research selected.</Notice>
+  if (isActive(job.status)) {
+    return <Notice tone="info">The claim map appears once the report is written.</Notice>
+  }
+  if (job.claims.length === 0) {
+    return <Notice tone="info">No claim map was built for this run.</Notice>
+  }
+  return (
+    <div className="space-y-4">
+      <p className="text-sm leading-6 text-[#515a50]">
+        How strongly the sources support each claim in the report, from 0% (none) to 100% (stated directly).
+      </p>
+      <ol className={`${box} divide-y divide-[#e1e3da]`}>
+        {job.claims.map((claim, index) => {
+          const percent = Math.round(claim.confidence * 100)
+          const tone = confidenceTone(claim.confidence)
+          return (
+            <li key={index} className="space-y-3 p-4">
+              <p className="text-[15px] leading-7 text-[#333d34]">{claim.text}</p>
+              <div className="flex items-center gap-3">
+                <div
+                  role="meter"
+                  aria-label={`Confidence for claim ${index + 1}`}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={percent}
+                  className="h-2 flex-1 overflow-hidden rounded-full bg-[#eef0e7]"
+                >
+                  <div className={`h-full rounded-full ${tone.bar}`} style={{ width: `${percent}%` }} />
+                </div>
+                <span className="w-28 shrink-0 text-right text-sm font-semibold tabular-nums">
+                  {percent}% · {tone.label}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {claim.sources.length === 0 ? (
+                  <span className="text-xs text-[#6b766b]">No supporting source</span>
+                ) : (
+                  claim.sources.map((number) => (
+                    <span
+                      key={number}
+                      title={job.sources[number - 1]?.title ?? ''}
+                      className="rounded-md bg-[#eef0e7] px-2 py-0.5 text-xs font-semibold text-[#385744]"
+                    >
+                      [{number}]
+                    </span>
+                  ))
+                )}
+              </div>
+            </li>
+          )
+        })}
+      </ol>
+    </div>
   )
 }
 
@@ -346,7 +410,9 @@ export default function App() {
 
         <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(255px,310px)]">
           <div className="min-w-0">
-            {job && tab === 'Sources' ? <SourcesView job={job} /> : <ReportView job={job} />}
+            {job && tab === 'Sources' && <SourcesView job={job} />}
+            {job && tab === 'Claim map' && <ClaimMapView job={job} />}
+            {(!job || tab === 'Report') && <ReportView job={job} />}
           </div>
 
           <aside aria-label="Run details" className={`${box} self-start p-5`}>
