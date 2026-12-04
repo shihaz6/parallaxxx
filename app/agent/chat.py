@@ -7,6 +7,8 @@ Supported providers are OpenAI-compatible endpoints:
 
 import httpx
 
+from app.agent.retry import send_with_retry
+
 PROVIDERS = ("openrouter", "groq")
 
 OPENAI_COMPATIBLE_BASE_URLS = {
@@ -72,14 +74,13 @@ class ChatBackend:
             ],
             **provider_extra_body(self.provider),
         }
+        headers = {
+            "Authorization": f"Bearer {self._api_key}",
+            "Content-Type": "application/json",
+        }
         try:
-            response = await self._http.post(
-                url,
-                headers={
-                    "Authorization": f"Bearer {self._api_key}",
-                    "Content-Type": "application/json",
-                },
-                json=body,
+            response = await send_with_retry(
+                lambda: self._http.post(url, headers=headers, json=body)
             )
             response.raise_for_status()
         except httpx.HTTPError as exc:
