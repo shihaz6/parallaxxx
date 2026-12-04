@@ -134,6 +134,11 @@ Tests use fake search and LLM clients, so they run offline and need no API keys.
   Report tab has a Listen button. Groq bills per character.
 - Set `API_KEY` to require an `X-API-Key` header on `/api/research` endpoints. The UI
   sends it when `VITE_API_KEY` is set in `UI Interface/.env`. `/health` stays open.
+- Per-user keys: `API_KEYS` takes comma-separated `name:key` pairs (for example
+  `alice:key1,bob:key2`). Each key identifies its user, and a user sees only the jobs
+  they created. Other users' jobs return `404`, the same as unknown ids. `API_KEY`
+  still works and counts as the user `default`. With neither set, there is no check
+  and every job is visible.
 - Transient failures (rate limits, 5xx responses, dropped connections) from the
   model and search providers are retried up to 3 times with backoff.
 - Pages that plain HTTP cannot read well (JavaScript-rendered, blocked, or with
