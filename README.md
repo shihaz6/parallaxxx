@@ -61,6 +61,15 @@ Tests use fake search and LLM clients, so they run offline and need no API keys.
   `settings.yml`, or the search fails with a clear error.
 - Google Programmable Search (`google_cse`) and Tavily (`tavily`) are still
   available by setting `SEARCH_PROVIDER`.
+- Search results, page text and model replies are cached in memory for
+  `CACHE_TTL_SECONDS` (default 1 hour), so a repeated question costs far fewer
+  calls. Set it to 0 to turn caching off. Caches are lost on restart.
+- Rate limits: `POST /api/research` allows `RATE_LIMIT_REQUESTS` per client address
+  per `RATE_LIMIT_WINDOW_SECONDS`, and at most `MAX_CONCURRENT_JOBS` jobs can be
+  queued or running at once. Both answer with `429`. Limits are per process, so
+  they reset on restart and do not apply across several server instances.
+- Transient failures (rate limits, 5xx responses, dropped connections) from the
+  model and search providers are retried up to 3 times with backoff.
 - Pages that plain HTTP cannot read well (JavaScript-rendered, blocked, or with
   under `BROWSER_MIN_CHARS` of text) are retried in headless Chromium through
   Playwright. Install the browsers once with:
