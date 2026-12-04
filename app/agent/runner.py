@@ -17,9 +17,11 @@ import logging
 
 from app.agent.browser import BrowserFetcher
 from app.agent.cache import TTLCache
-from app.agent.cleaner import html_to_text
+from app.agent.cleaner import html_to_text, truncate
+from app.agent.embeddings import Embedder, EmbeddingError
 from app.agent.fetcher import PageFetcher
 from app.agent.llm import LLMError, ResearchLLM
+from app.agent.retrieval import select_relevant_passages
 from app.agent.search import SearchProvider
 from app.schemas import Claim, JobStatus, ResearchJob, Source
 from app.store import JobStore
@@ -44,10 +46,14 @@ class ResearchRunner:
         verify_reports: bool = True,
         build_claim_map: bool = False,
         page_cache: TTLCache[str, str] | None = None,
+        max_document_chars: int = 100_000,
+        embedder: Embedder | None = None,
     ) -> None:
         if max_report_revisions < 0:
             raise ValueError("max_report_revisions cannot be negative")
         self._max_revisions = max_report_revisions
+        self._max_document_chars = max_document_chars
+        self._embedder = embedder
         self._verify_reports = verify_reports
         self._build_claim_map = build_claim_map
         self._page_cache = page_cache
@@ -75,6 +81,7 @@ class ResearchRunner:
             if not sources:
                 raise RuntimeError("No sources were found for this question")
 
+            sources = await self._fit_for_writer(job.query, sources)
             report, verified, issues = await self._write_verified_report(job.query, sources)
             claims = await self._build_claims(job.query, sources, report)
             return self._store.update(
@@ -88,6 +95,38 @@ class ResearchRunner:
         except Exception as exc:  # record any failure on the job instead of crashing the worker
             logger.exception("Research job %s failed", job_id)
             return self._store.update(job_id, status=JobStatus.FAILED, error=str(exc))
+
+    async def _fit_for_writer(self, question: str, sources: list[Source]) -> list[Source]:
+        """Shorten long documents to the passages most relevant to the question.
+
+        Documents within the page limit are unchanged. With an embedder, the passages are
+        chosen by similarity to the question. Without one, or if embedding fails, a long
+        document keeps its opening text.
+        """
+        long_docs = {s.url: s.content for s in sources if len(s.content) > self._max_page_chars}
+        if not long_docs:
+            return sources
+
+        excerpts: dict[str, str] = {}
+        if self._embedder is not None:
+            try:
+                excerpts = await select_relevant_passages(
+                    self._embedder, question, long_docs, self._max_page_chars
+                )
+            except EmbeddingError as exc:
+                logger.warning("Embedding failed; keeping the opening of long documents: %s", exc)
+
+        return [
+            source.model_copy(
+                update={
+                    "content": excerpts.get(source.url)
+                    or truncate(source.content, self._max_page_chars)
+                }
+            )
+            if source.url in long_docs
+            else source
+            for source in sources
+        ]
 
     async def _build_claims(self, question: str, sources: list[Source], report: str) -> list[Claim]:
         """Build the claim map. A failure here keeps the report and leaves the map empty."""
@@ -210,7 +249,7 @@ class ResearchRunner:
 
         pages = await self._fetcher.fetch_many(to_fetch)
         cleaned.update(
-            {url: html_to_text(html, self._max_page_chars) for url, html in pages.items() if html}
+            {url: html_to_text(html, self._max_document_chars) for url, html in pages.items() if html}
         )
 
         # Pages with little readable text (JavaScript-rendered, or blocked) get a browser attempt.
@@ -220,7 +259,7 @@ class ResearchRunner:
             for url, html in rendered.items():
                 if not html:
                     continue
-                text = html_to_text(html, self._max_page_chars)
+                text = html_to_text(html, self._max_document_chars)
                 if len(text) > len(cleaned.get(url, "")):
                     cleaned[url] = text
 
