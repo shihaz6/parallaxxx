@@ -152,9 +152,14 @@ class ResearchRunner:
             if round_number == self._max_rounds:
                 break
 
-            assessment = await self._llm.assess_coverage(
-                question, sources, all_queries, self._max_queries
-            )
+            try:
+                assessment = await self._llm.assess_coverage(
+                    question, sources, all_queries, self._max_queries
+                )
+            except LLMError as exc:
+                # A failed coverage check should not sink the job: write from what we have.
+                logger.warning("Coverage check failed; stopping the search loop: %s", exc)
+                break
             # "Sufficient" only counts once there is something to write from.
             if (assessment.sufficient and sources) or not assessment.follow_up_queries:
                 break
