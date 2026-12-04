@@ -23,6 +23,7 @@ import {
   type ResearchJobSummary,
   type Source,
 } from './api'
+import { confidenceTone, fileNameFor, groupByPublisher, hostOf, reportMarkdown } from './lib/report'
 
 const POLL_INTERVAL_MS = 2000
 const focus = 'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#315abb]'
@@ -83,14 +84,6 @@ function Notice({ tone, children }: { tone: 'error' | 'info'; children: ReactNod
       {children}
     </div>
   )
-}
-
-function hostOf(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '')
-  } catch {
-    return url
-  }
 }
 
 // Lets citation markers in the report open the preview for their source.
@@ -271,29 +264,6 @@ function ReportView({ job }: { job: ResearchJob | null }) {
   )
 }
 
-// The report as Markdown, with a numbered Sources list appended.
-function reportMarkdown(job: ResearchJob): string {
-  const report = (job.report ?? '').trimEnd()
-  if (job.sources.length === 0) return `${report}\n`
-  const list = job.sources
-    .map((source, index) => {
-      const title = (source.title || source.url).replace(/[[\]]/g, (char) => `\\${char}`)
-      const url = source.url.replace(/[()\s]/g, (char) => encodeURIComponent(char))
-      return `${index + 1}. [${title}](${url})`
-    })
-    .join('\n')
-  return `${report}\n\n## Sources\n\n${list}\n`
-}
-
-function fileNameFor(query: string): string {
-  const slug = query
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 60)
-  return `${slug || 'report'}.md`
-}
-
 function ExportButtons({ job }: { job: ResearchJob }) {
   function download() {
     const blob = new Blob([reportMarkdown(job)], { type: 'text/markdown;charset=utf-8' })
@@ -451,12 +421,6 @@ function SourcesView({ job }: { job: ResearchJob | null }) {
   )
 }
 
-function confidenceTone(value: number): { label: string; bar: string } {
-  if (value >= 0.75) return { label: 'Strong', bar: 'bg-[#387252]' }
-  if (value >= 0.4) return { label: 'Partial', bar: 'bg-[#b8862b]' }
-  return { label: 'Weak', bar: 'bg-[#a8443a]' }
-}
-
 function ClaimMapView({ job }: { job: ResearchJob | null }) {
   if (!job) return <Notice tone="info">No research selected.</Notice>
   if (isActive(job.status)) {
@@ -512,21 +476,6 @@ function ClaimMapView({ job }: { job: ResearchJob | null }) {
         })}
       </ol>
     </div>
-  )
-}
-
-// A publisher is the channel name for YouTube sources, or the site host for everything else.
-function groupByPublisher(sources: Source[]): { name: string; items: { source: Source; number: number }[] }[] {
-  const groups = new Map<string, { name: string; items: { source: Source; number: number }[] }>()
-  sources.forEach((source, index) => {
-    const name = source.publisher?.trim() || hostOf(source.url)
-    const key = name.toLowerCase()
-    const group = groups.get(key) ?? { name, items: [] }
-    group.items.push({ source, number: index + 1 })
-    groups.set(key, group)
-  })
-  return [...groups.values()].sort(
-    (a, b) => b.items.length - a.items.length || a.name.localeCompare(b.name),
   )
 }
 
