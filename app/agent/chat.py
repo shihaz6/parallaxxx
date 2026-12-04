@@ -5,8 +5,12 @@ Supported providers are OpenAI-compatible endpoints:
 - groq:       Groq (e.g. openai/gpt-oss-120b)
 """
 
+import hashlib
+import json
+
 import httpx
 
+from app.agent.cache import TTLCache
 from app.agent.retry import send_with_retry
 
 PROVIDERS = ("openrouter", "groq")
@@ -46,6 +50,7 @@ class ChatBackend:
         model: str,
         api_key: str,
         http_client: httpx.AsyncClient | None = None,
+        cache: TTLCache[str, str] | None = None,
     ) -> None:
         provider = provider.lower()
         if provider not in PROVIDERS:
@@ -59,9 +64,22 @@ class ChatBackend:
         self.model = model
         self._api_key = api_key
         self._http = http_client or httpx.AsyncClient(timeout=120.0)
+        self._cache = cache
 
     async def complete(self, system: str, prompt: str, max_tokens: int) -> str:
-        return await self._complete_openai_compatible(system, prompt, max_tokens)
+        if self._cache is None or not self._cache.enabled:
+            return await self._complete_openai_compatible(system, prompt, max_tokens)
+        # Key on a digest of the whole call, so the cache does not hold full prompts.
+        digest = hashlib.sha256(
+            json.dumps([self.provider, self.model, system, prompt, max_tokens]).encode("utf-8")
+        ).hexdigest()
+        cached = self._cache.get(digest)
+        if cached is not None:
+            return cached
+        text = await self._complete_openai_compatible(system, prompt, max_tokens)
+        if text:
+            self._cache.set(digest, text)
+        return text
 
     async def _complete_openai_compatible(self, system: str, prompt: str, max_tokens: int) -> str:
         url = OPENAI_COMPATIBLE_BASE_URLS[self.provider] + "/chat/completions"
