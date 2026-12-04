@@ -90,9 +90,9 @@ The job runner (`app/agent/runner.py`) runs these steps in order:
    embedder, they keep their opening text.
 7. **Write the report.** The writer model writes a cited Markdown report from the
    sources. Each source is numbered, and the report cites those numbers.
-8. **Verify (optional).** When `VERIFY_REPORTS=true`, the writer checks each claim
-   against the sources. Unsupported claims trigger a rewrite, up to
-   `MAX_REPORT_REVISIONS` times. Off by default.
+8. **Verify.** On by default. The writer checks each claim against the sources, and
+   each check adds writer-model calls per job. Unsupported claims trigger a rewrite, up
+   to `MAX_REPORT_REVISIONS` times. Set `VERIFY_REPORTS=false` to skip this step.
 9. **Claim map (optional).** When `BUILD_CLAIM_MAP=true`, the planner splits the report
    into claims, each with a confidence score and the sources that support it. This
    runs on the planner, so it adds no writer call. Off by default.
@@ -318,7 +318,7 @@ shown. `.env.example` lists the common ones.
 
 | Setting | Default | Notes |
 | --- | --- | --- |
-| `VERIFY_REPORTS` | false | Costs extra writer calls |
+| `VERIFY_REPORTS` | true | Adds writer-model calls per job. `false` turns it off |
 | `MAX_REPORT_REVISIONS` | 2 | Rewrites after failed verification |
 | `BUILD_CLAIM_MAP` | false | Runs on the planner |
 | `BRIEFING_MAX_CHARS` | 3000 | Audio briefing length cap |
