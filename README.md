@@ -61,6 +61,10 @@ Tests use fake search and LLM clients, so they run offline and need no API keys.
   `settings.yml`, or the search fails with a clear error.
 - Google Programmable Search (`google_cse`) and Tavily (`tavily`) are still
   available by setting `SEARCH_PROVIDER`.
+- PDF sources (government statements, court filings, think-tank reports, papers)
+  are read as well as HTML. The first 30 pages of each PDF are used, up to 20 MB.
+  Scanned PDFs without a text layer, and encrypted PDFs that need a password, fall
+  back to the search snippet.
 - Search results, page text and model replies are cached in memory for
   `CACHE_TTL_SECONDS` (default 1 hour), so a repeated question costs far fewer
   calls. Set it to 0 to turn caching off. Caches are lost on restart.
