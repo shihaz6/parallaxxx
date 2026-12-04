@@ -7,7 +7,10 @@ behind a small interface so it can be swapped for a database later.
 from datetime import datetime, timezone
 from uuid import uuid4
 
+from app.config import get_settings
 from app.schemas import JobStatus, ResearchJob
+
+FINISHED = (JobStatus.COMPLETED, JobStatus.FAILED)
 
 
 def _now() -> datetime:
@@ -15,8 +18,15 @@ def _now() -> datetime:
 
 
 class JobStore:
-    def __init__(self) -> None:
+    """Keeps at most `max_jobs` jobs. When full, the oldest finished jobs are dropped.
+
+    Queued and running jobs are never dropped, so the store can briefly exceed the limit
+    while many jobs are active.
+    """
+
+    def __init__(self, max_jobs: int = 500) -> None:
         self._jobs: dict[str, ResearchJob] = {}
+        self._max_jobs = max_jobs
 
     def create(self, query: str) -> ResearchJob:
         now = _now()
@@ -28,7 +38,19 @@ class JobStore:
             updated_at=now,
         )
         self._jobs[job.id] = job
+        self._drop_oldest_finished()
         return job
+
+    def _drop_oldest_finished(self) -> None:
+        excess = len(self._jobs) - self._max_jobs
+        if excess <= 0:
+            return
+        finished = sorted(
+            (job for job in self._jobs.values() if job.status in FINISHED),
+            key=lambda job: job.created_at,
+        )
+        for job in finished[:excess]:
+            del self._jobs[job.id]
 
     def get(self, job_id: str) -> ResearchJob | None:
         return self._jobs.get(job_id)
@@ -47,8 +69,11 @@ class JobStore:
         return updated
 
 
-_store = JobStore()
+_store: JobStore | None = None
 
 
 def get_store() -> JobStore:
+    global _store
+    if _store is None:
+        _store = JobStore(max_jobs=get_settings().max_stored_jobs)
     return _store
