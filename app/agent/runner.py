@@ -23,6 +23,7 @@ from app.agent.fetcher import PageFetcher
 from app.agent.llm import LLMError, ResearchLLM
 from app.agent.retrieval import cosine, select_relevant_passages
 from app.agent.search import SearchProvider
+from app.agent.youtube import video_id_from_url
 from app.schemas import Claim, JobStatus, MediaItem, ResearchJob, Source
 from app.store import JobStore
 
@@ -279,6 +280,7 @@ class ResearchRunner:
         if not to_fetch:
             return sources
         fetched_urls.update(to_fetch)
+        publishers = await self._youtube_channels(to_fetch)
 
         # Pages read recently (in any job) come from the cache instead of being fetched again.
         cleaned: dict[str, str] = {}
@@ -289,7 +291,7 @@ class ResearchRunner:
                     cleaned[url] = text
         to_fetch = [url for url in to_fetch if url not in cleaned]
         if not to_fetch:
-            return _with_content(sources, cleaned)
+            return _with_page_data(sources, cleaned, publishers)
 
         pages = await self._fetcher.fetch_many(to_fetch)
         cleaned.update(
@@ -312,17 +314,28 @@ class ResearchRunner:
                 if cleaned.get(url):
                     self._page_cache.set(url, cleaned[url])
 
-        return _with_content(sources, cleaned)
+        return _with_page_data(sources, cleaned, publishers)
+
+    async def _youtube_channels(self, urls: list[str]) -> dict[str, str]:
+        """Channel names for the YouTube videos among `urls`. Videos with an unknown channel are left out."""
+        videos = [url for url in urls if video_id_from_url(url) is not None]
+        names = await asyncio.gather(*(self._fetcher.youtube_channel(url) for url in videos))
+        return {url: name for url, name in zip(videos, names) if name}
 
 
-def _with_content(sources: list[Source], cleaned: dict[str, str]) -> list[Source]:
-    """Attach cleaned page text to each source that has some. Others keep their snippet."""
-    return [
-        source.model_copy(update={"content": cleaned[source.url]})
-        if cleaned.get(source.url)
-        else source
-        for source in sources
-    ]
+def _with_page_data(
+    sources: list[Source], cleaned: dict[str, str], publishers: dict[str, str]
+) -> list[Source]:
+    """Attach cleaned page text and known publishers to sources. Others keep their snippet."""
+    updated = []
+    for source in sources:
+        update: dict[str, str] = {}
+        if cleaned.get(source.url):
+            update["content"] = cleaned[source.url]
+        if publishers.get(source.url):
+            update["publisher"] = publishers[source.url]
+        updated.append(source.model_copy(update=update) if update else source)
+    return updated
 
 
 def _merge_sources(existing: list[Source], new: list[Source]) -> list[Source]:
