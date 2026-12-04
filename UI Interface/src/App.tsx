@@ -28,6 +28,7 @@ const POLL_INTERVAL_MS = 2000
 const focus = 'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#315abb]'
 const box = 'rounded-xl border border-[#dedfd7] bg-[#fffefa]'
 const tabs = ['Report', 'Sources', 'Claim map', 'Framing'] as const
+type View = 'research' | 'compare'
 type Tab = (typeof tabs)[number]
 
 function Mark() {
@@ -575,11 +576,112 @@ function FramingView({ job }: { job: ResearchJob | null }) {
   )
 }
 
+// One column of the comparison: a question picker, then that question's report.
+function CompareColumn({
+  label,
+  id,
+  options,
+  onChange,
+}: {
+  label: string
+  id: string
+  options: ResearchJobSummary[]
+  onChange: (id: string) => void
+}) {
+  const [job, setJob] = useState<ResearchJob | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setJob(null)
+    setError(null)
+    if (!id) return
+    let cancelled = false
+    getResearchJob(id)
+      .then((next) => {
+        if (!cancelled) setJob(next)
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(messageOf(err))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [id])
+
+  return (
+    <section aria-label={label} className="min-w-0 space-y-4">
+      <label className="block">
+        <span className="text-xs font-semibold tracking-[.14em] text-[#385744]">{label.toUpperCase()}</span>
+        <select
+          value={id}
+          onChange={(event) => onChange(event.target.value)}
+          className={`${focus} mt-2 block min-h-11 w-full rounded-md border border-[#cbd1c7] bg-white px-3 text-sm`}
+        >
+          <option value="">Choose a completed question</option>
+          {options.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.query}
+            </option>
+          ))}
+        </select>
+      </label>
+      {!id ? (
+        <Notice tone="info">Pick a completed question to read its report.</Notice>
+      ) : error ? (
+        <Notice tone="error">{error}</Notice>
+      ) : !job ? (
+        <Notice tone="info">Loading the report…</Notice>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <h2 className="font-serif text-2xl leading-tight tracking-tight">{job.query}</h2>
+            <StatusPill status={job.status} />
+          </div>
+          {job.report ? (
+            <CitationProvider sources={job.sources}>
+              <article className={`${box} p-6`}>
+                <ReactMarkdown components={markdownComponents}>{job.report}</ReactMarkdown>
+              </article>
+            </CitationProvider>
+          ) : (
+            <Notice tone="info">This question has no report.</Notice>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+// Two completed questions side by side. Only completed jobs are offered in the pickers.
+function CompareView({ jobs, initialId }: { jobs: ResearchJobSummary[]; initialId: string | null }) {
+  const completed = jobs.filter((item) => item.status === 'completed')
+  const [leftId, setLeftId] = useState(() =>
+    completed.some((item) => item.id === initialId) ? (initialId as string) : (completed[0]?.id ?? ''),
+  )
+  const [rightId, setRightId] = useState(() => completed.find((item) => item.id !== leftId)?.id ?? '')
+
+  if (completed.length < 2) {
+    return (
+      <div className="mt-6">
+        <Notice tone="info">Complete at least two research questions to compare them.</Notice>
+      </div>
+    )
+  }
+
+  return (
+    <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <CompareColumn label="First question" id={leftId} options={completed} onChange={setLeftId} />
+      <CompareColumn label="Second question" id={rightId} options={completed} onChange={setRightId} />
+    </div>
+  )
+}
+
 export default function App() {
   const [jobs, setJobs] = useState<ResearchJobSummary[]>([])
   const [activeId, setActiveId] = useState<string | null>(null)
   const [job, setJob] = useState<ResearchJob | null>(null)
   const [tab, setTab] = useState<Tab>('Report')
+  const [view, setView] = useState<View>('research')
   const [asking, setAsking] = useState(false)
   const [question, setQuestion] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -654,6 +756,7 @@ export default function App() {
       setJob(created)
       setActiveId(created.id)
       setTab('Report')
+      setView('research')
       setQuestion('')
       setAsking(false)
     } catch (err: unknown) {
@@ -665,6 +768,7 @@ export default function App() {
 
   function selectJob(id: string) {
     setError(null)
+    setView('research')
     setTab('Report')
     setActiveId(id)
   }
@@ -684,13 +788,26 @@ export default function App() {
               Research workspace
             </span>
           </div>
-          <button
-            className={`${focus} min-h-11 rounded-lg bg-[#24382e] px-4 text-sm font-medium text-white`}
-            onClick={() => setAsking(!asking)}
-            aria-expanded={asking}
-          >
-            ＋ New question
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className={`${focus} min-h-11 rounded-lg border border-[#c9cdbf] bg-white px-4 text-sm font-medium text-[#284f3c] hover:bg-[#eef0e7]`}
+              onClick={() => setView(view === 'compare' ? 'research' : 'compare')}
+            >
+              {view === 'compare' ? 'Back to research' : 'Compare questions'}
+            </button>
+            <button
+              type="button"
+              className={`${focus} min-h-11 rounded-lg bg-[#24382e] px-4 text-sm font-medium text-white`}
+              onClick={() => {
+                setView('research')
+                setAsking(!asking)
+              }}
+              aria-expanded={asking}
+            >
+              ＋ New question
+            </button>
+          </div>
         </div>
       </header>
 
@@ -701,12 +818,12 @@ export default function App() {
               <span className="size-2 rounded-full bg-[#387252]" /> RESEARCH NOTEBOOK
             </div>
             <h1 className="mt-4 max-w-3xl font-serif text-[clamp(2.25rem,5vw,4rem)] leading-[1.04] tracking-[-.045em]">
-              {job?.query ?? 'Ask a research question'}
+              {view === 'compare' ? 'Compare two questions' : (job?.query ?? 'Ask a research question')}
             </h1>
             <p className="mt-4 max-w-xl text-sm leading-6 text-[#4b584e]">
               Parallax searches the web, reads the sources it finds, and writes a report with numbered citations.
             </p>
-            {job && (
+            {job && view === 'research' && (
               <div className="mt-5 flex flex-wrap gap-2">
                 <StatusPill status={job.status} />
                 <span className="rounded-full border border-[#cad3c7] bg-[#f8f9f3] px-3 py-1.5 text-xs font-medium text-[#374d40]">
@@ -720,7 +837,7 @@ export default function App() {
           </div>
         </section>
 
-        {asking && (
+        {asking && view === 'research' && (
           <form className={`${box} mt-4 flex flex-wrap gap-2 p-3 print:hidden`} onSubmit={submit}>
             <input
               autoFocus
@@ -749,7 +866,9 @@ export default function App() {
           </div>
         )}
 
-        {job && (
+        {view === 'compare' && <CompareView jobs={jobs} initialId={activeId} />}
+
+        {view === 'research' && job && (
           <nav aria-label="Research views" className="mt-5 flex flex-wrap gap-x-6 border-b border-[#dadfd4] print:hidden">
             {tabs.map((item) => (
               <button
@@ -766,6 +885,7 @@ export default function App() {
           </nav>
         )}
 
+        {view === 'research' && (
         <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(255px,310px)] print:block">
           <div className="min-w-0">
             {job && tab === 'Sources' && <SourcesView job={job} />}
@@ -824,6 +944,7 @@ export default function App() {
             </div>
           </aside>
         </div>
+        )}
       </main>
     </div>
   )
