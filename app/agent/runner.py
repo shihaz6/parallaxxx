@@ -23,7 +23,7 @@ from app.agent.fetcher import PageFetcher
 from app.agent.llm import LLMError, ResearchLLM
 from app.agent.retrieval import cosine, select_relevant_passages
 from app.agent.search import SearchProvider
-from app.schemas import Claim, JobStatus, ResearchJob, Source
+from app.schemas import Claim, JobStatus, MediaItem, ResearchJob, Source
 from app.store import JobStore
 
 logger = logging.getLogger(__name__)
@@ -49,9 +49,11 @@ class ResearchRunner:
         max_document_chars: int = 100_000,
         embedder: Embedder | None = None,
         max_sources: int = 30,
+        max_media_results: int = 10,
     ) -> None:
         if max_report_revisions < 0:
             raise ValueError("max_report_revisions cannot be negative")
+        self._max_media = max_media_results
         if max_sources < 1:
             raise ValueError("max_sources must be at least 1")
         self._max_sources = max_sources
@@ -88,6 +90,8 @@ class ResearchRunner:
             sources = await self._fit_for_writer(job.query, sources)
             report, verified, issues = await self._write_verified_report(job.query, sources)
             claims = await self._build_claims(job.query, sources, report)
+            # Images and videos go on the job for display only. They are never passed to a model.
+            media = await self._find_media(job.query)
             return self._store.update(
                 job_id,
                 status=JobStatus.COMPLETED,
@@ -95,6 +99,7 @@ class ResearchRunner:
                 verified=verified,
                 verification_issues=issues,
                 claims=claims,
+                media=media,
             )
         except Exception as exc:  # record any failure on the job instead of crashing the worker
             logger.exception("Research job %s failed", job_id)
@@ -131,6 +136,17 @@ class ResearchRunner:
             else source
             for source in sources
         ]
+
+    async def _find_media(self, question: str) -> list[MediaItem]:
+        """Image and video results for the question. A failed media search never fails the job."""
+        search_media = getattr(self._search, "search_media", None)
+        if self._max_media <= 0 or search_media is None:
+            return []
+        try:
+            return await search_media(question, self._max_media)
+        except Exception as exc:
+            logger.warning("Media search failed; returning no images or videos: %s", exc)
+            return []
 
     async def _build_claims(self, question: str, sources: list[Source], report: str) -> list[Claim]:
         """Build the claim map. A failure here keeps the report and leaves the map empty."""
