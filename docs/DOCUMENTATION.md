@@ -195,6 +195,9 @@ Interactive docs are served at `/docs` on the backend.
 
 A `429` from POST includes a `Retry-After` header when the rate limit is the cause.
 
+With per-user keys (`API_KEYS`), the list, get and briefing endpoints return only the
+jobs the caller created. Another user's job gets the same `404` as an unknown id.
+
 ## 8. Jobs, statuses and limits
 
 - **Statuses.** `pending` (queued), `running`, `completed`, `failed`.
@@ -251,10 +254,19 @@ Image and video results are not cached.
   `http` and `https` are fetched.
   *Limitation:* the check and the connection each resolve the host, so a DNS answer that
   changes in between can still get through (DNS rebinding).
-- **API key.** Optional. When `API_KEY` is set, every `/api/research` endpoint requires
-  the `X-API-Key` header. The comparison is constant-time. `/health` stays open.
-  The UI sends the key when `VITE_API_KEY` is set. An empty `API_KEY` means no
-  authentication.
+- **API key.** Optional. When `API_KEY` or `API_KEYS` is set, every `/api/research`
+  endpoint requires the `X-API-Key` header. Each configured key is compared in
+  constant time. `/health` stays open. The UI sends the key when `VITE_API_KEY` is
+  set. An empty `API_KEY` and empty `API_KEYS` mean no authentication.
+- **Per-user access.** `API_KEYS` lists `name:key` pairs. The key identifies the
+  caller, and each job records its creator as `owner`. Owners are internal: `owner` is
+  not in API responses. List, get and briefing return only the caller's own jobs, and
+  another user's job returns `404`, so job ids are not revealed. A key that matches no
+  entry gets `401`. `API_KEY` works alongside `API_KEYS` as the user `default`. If the
+  same key value appears in both, the named user from `API_KEYS` is used. With no keys
+  configured, every job is visible and `owner` is empty.
+  *Limitation:* keys are set in the environment, so adding or revoking a user needs a
+  restart. Rate limits and the concurrency cap still count all users together.
 - **Secrets.** Keys live in `.env`, which is git-ignored. `.env.example` has empty
   values only.
 - **Media safety.** Safe search is requested as off (`safesearch=0`) for image and
@@ -338,7 +350,8 @@ shown. `.env.example` lists the common ones.
 
 | Setting | Default | Notes |
 | --- | --- | --- |
-| `API_KEY` | empty | Empty means no authentication |
+| `API_KEY` | empty | Empty means no authentication. Same as an `API_KEYS` entry named `default` |
+| `API_KEYS` | empty | Comma-separated `name:key` pairs, e.g. `alice:key1,bob:key2`. Each user sees only their own jobs |
 | `CORS_ORIGINS` | `http://localhost:3000,http://localhost:5173` | Comma-separated |
 
 ### UI build settings
@@ -361,7 +374,8 @@ shown. `.env.example` lists the common ones.
   `MediaItem`, job status.
 - **`store.py`.** The in-memory job store, with the size limit.
 - **`ratelimit.py`.** A sliding-window limiter per client address.
-- **`auth.py`.** The optional API key check.
+- **`auth.py`.** The optional API key check. It returns the caller's user name, or
+  `None` when no keys are configured.
 - **`routers/research.py`.** The research endpoints.
 
 ### `app/agent/`
@@ -435,6 +449,7 @@ a working Chromium.
 | `test_youtube.py` | YouTube link recognition and caption sources |
 | `test_browser.py` | Browser fallback setup |
 | `test_hardening.py` | Private-address checks, store limit, API key |
+| `test_access.py` | Per-user job access, unknown keys, open mode, legacy `API_KEY`, `API_KEYS` parsing |
 | `test_cache.py`, `test_optimizations.py` | TTL cache, embedding cache, active job count |
 | `test_retry.py` | Retry and backoff |
 | `test_ratelimit.py` | Rate limiter |
@@ -515,5 +530,6 @@ Prices come from the provider pages when they were checked, and they can change.
 **Other open items**
 
 - The UI has no automated tests.
-- There is no per-user authentication, only the shared `API_KEY`.
+- Per-user keys are static. They come from `API_KEYS` in the environment, with no
+  accounts, key rotation or key management UI (section 11).
 - Verification status is only shown when verification is on.
