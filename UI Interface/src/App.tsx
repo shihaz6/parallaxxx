@@ -6,6 +6,7 @@ import {
   getResearchJob,
   listResearchJobs,
   type JobStatus,
+  type MediaItem,
   type ResearchJob,
   type ResearchJobSummary,
 } from './api'
@@ -123,33 +124,67 @@ function ReportView({ job }: { job: ResearchJob | null }) {
   )
 }
 
+function MediaSection({ media }: { media: MediaItem[] }) {
+  if (media.length === 0) return null
+  return (
+    <section className="mt-6">
+      <h3 className="mb-3 text-sm font-semibold text-[#284f3c]">Images and videos</h3>
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {media.map((item, index) => (
+          <li key={`${item.url}-${index}`} className={`${box} overflow-hidden`}>
+            {item.thumbnail_url ? (
+              <img src={item.thumbnail_url} alt="" loading="lazy" className="h-36 w-full object-cover bg-[#eef0e7]" />
+            ) : (
+              <div className="grid h-36 place-items-center bg-[#eef0e7] text-xs text-[#6b766b]">No preview</div>
+            )}
+            <div className="p-3">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-[#6b766b]">{item.kind}</span>
+              <a
+                href={item.url}
+                target="_blank"
+                rel="noreferrer"
+                className={`${focus} mt-1 block truncate text-sm font-semibold text-[#284f3c] underline underline-offset-4`}
+              >
+                {item.title || item.url}
+              </a>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 function SourcesView({ job }: { job: ResearchJob | null }) {
   if (!job) return <Notice tone="info">No research selected.</Notice>
   if (job.sources.length === 0) {
     return <Notice tone="info">{isActive(job.status) ? 'Sources will appear as they are found.' : 'No sources were recorded for this question.'}</Notice>
   }
   return (
-    <ol className={`${box} divide-y divide-[#e1e3da]`}>
-      {job.sources.map((source, index) => (
-        <li key={`${source.url}-${index}`} className="flex gap-4 p-4">
-          <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md bg-[#eef0e7] text-xs font-bold text-[#385744]">
-            {index + 1}
-          </span>
-          <div className="min-w-0">
-            <a
-              href={source.url}
-              target="_blank"
-              rel="noreferrer"
-              className={`${focus} text-sm font-semibold text-[#284f3c] underline underline-offset-4`}
-            >
-              {source.title || source.url}
-            </a>
-            <p className="mt-0.5 truncate text-xs text-[#6b766b]">{source.url}</p>
-            {source.snippet && <p className="mt-2 text-sm leading-6 text-[#515a50]">{source.snippet}</p>}
-          </div>
-        </li>
-      ))}
-    </ol>
+    <>
+      <ol className={`${box} divide-y divide-[#e1e3da]`}>
+        {job.sources.map((source, index) => (
+          <li key={`${source.url}-${index}`} className="flex gap-4 p-4">
+            <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md bg-[#eef0e7] text-xs font-bold text-[#385744]">
+              {index + 1}
+            </span>
+            <div className="min-w-0">
+              <a
+                href={source.url}
+                target="_blank"
+                rel="noreferrer"
+                className={`${focus} text-sm font-semibold text-[#284f3c] underline underline-offset-4`}
+              >
+                {source.title || source.url}
+              </a>
+              <p className="mt-0.5 truncate text-xs text-[#6b766b]">{source.url}</p>
+              {source.snippet && <p className="mt-2 text-sm leading-6 text-[#515a50]">{source.snippet}</p>}
+            </div>
+          </li>
+        ))}
+      </ol>
+      <MediaSection media={job.media ?? []} />
+    </>
   )
 }
 
