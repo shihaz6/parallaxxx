@@ -1,9 +1,11 @@
 """Text embeddings from Voyage AI, used to find the passages of a long document that match a question."""
 
+import hashlib
 from typing import Protocol
 
 import httpx
 
+from app.agent.cache import TTLCache
 from app.agent.retry import send_with_retry
 
 VOYAGE_EMBEDDINGS_URL = "https://api.voyageai.com/v1/embeddings"
@@ -17,6 +19,31 @@ class EmbeddingError(RuntimeError):
 
 class Embedder(Protocol):
     async def embed(self, texts: list[str], input_type: str) -> list[list[float]]: ...
+
+
+class CachingEmbedder:
+    """Reuses vectors for text it has already embedded, so repeated sources and questions cost no calls.
+
+    Entries are keyed by input type and a hash of the text. Only texts missing from the
+    cache are sent to the inner embedder, and each distinct missing text is sent once.
+    """
+
+    def __init__(self, inner: Embedder, cache: TTLCache[tuple[str, str], list[float]]) -> None:
+        self._inner = inner
+        self._cache = cache
+
+    async def embed(self, texts: list[str], input_type: str) -> list[list[float]]:
+        keys = [(input_type, hashlib.sha256(text.encode("utf-8")).hexdigest()) for text in texts]
+        results: list[list[float] | None] = [self._cache.get(key) for key in keys]
+        missing = [index for index, vector in enumerate(results) if vector is None]
+        if missing:
+            unique = list(dict.fromkeys(texts[index] for index in missing))
+            fetched = dict(zip(unique, await self._inner.embed(unique, input_type)))
+            for index in missing:
+                vector = fetched[texts[index]]
+                self._cache.set(keys[index], vector)
+                results[index] = vector
+        return [vector for vector in results if vector is not None]
 
 
 class VoyageEmbedder:
