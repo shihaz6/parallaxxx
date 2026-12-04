@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     # Page fetching: cleaned text is capped per page; fetches time out after this many seconds
     max_page_chars: int = 6000
     page_fetch_timeout_seconds: float = 10.0
+    # Total characters of source text sent to the writer. 0 sends every source in full.
+    # Free Groq models reject a single request over 8,000 tokens, so set this to
+    # about 10,000 when the writer runs on Groq.
+    max_writer_chars: int = 0
     # Longest text kept per document before selecting passages. Longer documents are
     # shortened to the passages most relevant to the question (needs VOYAGE_API_KEY).
     max_document_chars: int = 100_000
