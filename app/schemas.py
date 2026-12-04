@@ -30,6 +30,16 @@ class Source(BaseModel):
         return self.content or self.snippet
 
 
+class Claim(BaseModel):
+    """One factual claim from the report, with how well the sources support it."""
+
+    text: str
+    # 0 means no source supports the claim, 1 means a source states it directly.
+    confidence: float = Field(..., ge=0, le=1)
+    # 1-based numbers of the sources that support the claim, matching the report's citations.
+    sources: list[int] = []
+
+
 class ResearchJob(BaseModel):
     id: str
     query: str
@@ -44,6 +54,8 @@ class ResearchJob(BaseModel):
     # after the revision cap, None when verification did not run.
     verified: bool | None = None
     verification_issues: list[str] = []
+    # Claim map for the report. Empty when it was not built for this job.
+    claims: list[Claim] = []
     error: str | None = None
 
 
