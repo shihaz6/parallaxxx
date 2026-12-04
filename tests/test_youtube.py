@@ -7,7 +7,10 @@ import pytest
 
 from app.agent.cleaner import html_to_text
 from app.agent.fetcher import PageFetcher
+from app.agent.runner import ResearchRunner
 from app.agent.youtube import video_id_from_url
+from app.schemas import JobStatus, Source
+from tests.conftest import FakeLLM
 
 
 @pytest.mark.parametrize(
@@ -85,3 +88,61 @@ def test_transcript_text_is_escaped_as_text():
     html = asyncio.run(fetcher.fetch("https://www.youtube.com/watch?v=jNQXAC9IVRw"))
 
     assert "&lt;b&gt;and&lt;/b&gt;" in html
+
+
+VIDEO_URL = "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+
+
+def run_with_channel(store, fake_search, channel_response):
+    """Run one research round over a YouTube video and a web page. Returns the job's sources and oEmbed calls."""
+    oembed_calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/oembed":
+            oembed_calls.append(request.url.params["url"])
+            if channel_response is None:
+                return httpx.Response(404)
+            return httpx.Response(200, json=channel_response)
+        return httpx.Response(404)
+
+    fetcher = PageFetcher(
+        client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+        transcript_fetcher=lambda video_id: None,  # no captions: the publisher is still recorded
+    )
+    fake_search.results = {
+        "query one": [
+            Source(title="A video", url=VIDEO_URL, snippet="video"),
+            Source(title="An article", url="https://a.example", snippet="article"),
+        ]
+    }
+    runner = ResearchRunner(
+        store=store,
+        search=fake_search,
+        llm=FakeLLM(queries=["query one"]),
+        max_search_queries=1,
+        max_results_per_query=5,
+        max_research_rounds=1,
+        page_fetcher=fetcher,
+    )
+    job = store.create("What does the channel say?")
+    finished = asyncio.run(runner.run(job.id))
+    assert finished.status == JobStatus.COMPLETED
+    return {source.url: source for source in finished.sources}, oembed_calls
+
+
+def test_runner_sets_the_channel_as_publisher_for_youtube_sources(store, fake_search):
+    by_url, oembed_calls = run_with_channel(
+        store, fake_search, channel_response={"author_name": "National Broadcaster"}
+    )
+
+    assert by_url[VIDEO_URL].publisher == "National Broadcaster"
+    # Web sources have no publisher from the backend; the UI derives it from the host.
+    assert by_url["https://a.example"].publisher is None
+    # One oEmbed request per YouTube source.
+    assert oembed_calls == [VIDEO_URL]
+
+
+def test_youtube_source_has_no_publisher_when_the_channel_is_unknown(store, fake_search):
+    by_url, _ = run_with_channel(store, fake_search, channel_response=None)
+
+    assert by_url[VIDEO_URL].publisher is None
