@@ -101,8 +101,13 @@ Tests use fake search and LLM clients, so they run offline and need no API keys.
   planning and coverage checks) defaults to Groq `openai/gpt-oss-120b`, set with
   `PLANNER_PROVIDER` and `PLANNER_MODEL`. The writer defaults to OpenRouter
   `deepseek/deepseek-v4.1-flash`, set with `WRITER_PROVIDER` and `WRITER_MODEL`.
-  Providers are `openrouter` or `groq`, and each needs its matching
+  Providers are `openrouter`, `groq` or `opencode`, and each needs its matching
   `*_API_KEY`. The OpenRouter DeepSeek model is paid, not free.
+- If the planner refuses a question or returns no usable queries, the question
+  itself is used as the search query, so the job still runs.
+- `MAX_WRITER_CHARS` caps the total source text sent to the writer (default 0,
+  no cap). Free Groq models reject a single request over 8,000 tokens, so set it
+  to about 10,000 when the writer runs on Groq.
 - Pages are fetched only over HTTP(S) and only when they return HTML. Each page
   has a timeout (`PAGE_FETCH_TIMEOUT_SECONDS`) and its cleaned text is capped at
   `MAX_PAGE_CHARS`. Page text is used for the report and is not returned by the API.
