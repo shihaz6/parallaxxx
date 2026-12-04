@@ -120,13 +120,75 @@ function ReportView({ job }: { job: ResearchJob | null }) {
   }
   return (
     <>
+      <h1 className="hidden font-serif text-3xl print:block">{job.query}</h1>
+      <div className="mb-4 flex flex-wrap items-center justify-end gap-2 print:hidden">
+        <ExportButtons job={job} />
+      </div>
       <VerificationNotice job={job} />
-      <div className={`${box} mb-4 p-4`}>
+      <div className={`${box} mb-4 p-4 print:hidden`}>
         <BriefingPlayer key={job.id} jobId={job.id} />
       </div>
       <article className={`${box} p-6 sm:p-8`}>
         <ReactMarkdown components={markdownComponents}>{job.report}</ReactMarkdown>
       </article>
+      {job.sources.length > 0 && (
+        <ol className="mt-6 hidden list-decimal space-y-1 pl-6 text-sm print:block">
+          {job.sources.map((source, index) => (
+            <li key={`${source.url}-${index}`}>
+              {source.title || source.url} ({source.url})
+            </li>
+          ))}
+        </ol>
+      )}
+    </>
+  )
+}
+
+// The report as Markdown, with a numbered Sources list appended.
+function reportMarkdown(job: ResearchJob): string {
+  const report = (job.report ?? '').trimEnd()
+  if (job.sources.length === 0) return `${report}\n`
+  const list = job.sources
+    .map((source, index) => {
+      const title = (source.title || source.url).replace(/[[\]]/g, (char) => `\\${char}`)
+      const url = source.url.replace(/[()\s]/g, (char) => encodeURIComponent(char))
+      return `${index + 1}. [${title}](${url})`
+    })
+    .join('\n')
+  return `${report}\n\n## Sources\n\n${list}\n`
+}
+
+function fileNameFor(query: string): string {
+  const slug = query
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+  return `${slug || 'report'}.md`
+}
+
+function ExportButtons({ job }: { job: ResearchJob }) {
+  function download() {
+    const blob = new Blob([reportMarkdown(job)], { type: 'text/markdown;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = fileNameFor(job.query)
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  const button = `${focus} min-h-10 rounded-md border border-[#c9cdbf] bg-white px-3 text-sm font-semibold text-[#284f3c] hover:bg-[#eef0e7]`
+  return (
+    <>
+      <button type="button" onClick={download} className={button}>
+        Download Markdown
+      </button>
+      <button type="button" onClick={() => window.print()} className={button}>
+        Print / save as PDF
+      </button>
     </>
   )
 }
@@ -424,7 +486,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#f6f5ef] text-[#222822]">
-      <header className="border-b border-[#dedfd7] bg-[#fffefa]">
+      <header className="border-b border-[#dedfd7] bg-[#fffefa] print:hidden">
         <div className="mx-auto flex min-h-17 max-w-[1440px] flex-wrap items-center justify-between gap-2 px-5 sm:px-9">
           <div className="flex items-center gap-3">
             <span className="grid size-9 place-items-center rounded-lg bg-[#24382e] text-white">
@@ -446,7 +508,7 @@ export default function App() {
       </header>
 
       <main className="mx-auto max-w-[1440px] px-5 pb-12 sm:px-9">
-        <section className="relative mt-7 overflow-hidden rounded-2xl border border-[#dadfd4] bg-[#eef0e7] px-6 py-8 sm:px-9 sm:py-10">
+        <section className="relative mt-7 overflow-hidden rounded-2xl border border-[#dadfd4] bg-[#eef0e7] px-6 py-8 sm:px-9 sm:py-10 print:hidden">
           <div className="relative">
             <div className="flex items-center gap-2 text-xs font-semibold tracking-[.16em] text-[#385744]">
               <span className="size-2 rounded-full bg-[#387252]" /> RESEARCH NOTEBOOK
@@ -472,7 +534,7 @@ export default function App() {
         </section>
 
         {asking && (
-          <form className={`${box} mt-4 flex flex-wrap gap-2 p-3`} onSubmit={submit}>
+          <form className={`${box} mt-4 flex flex-wrap gap-2 p-3 print:hidden`} onSubmit={submit}>
             <input
               autoFocus
               className={`${focus} min-h-11 min-w-0 flex-1 rounded-md border border-[#cbd1c7] px-3 text-sm`}
@@ -495,13 +557,13 @@ export default function App() {
         )}
 
         {error && (
-          <div className="mt-4">
+          <div className="mt-4 print:hidden">
             <Notice tone="error">{error}</Notice>
           </div>
         )}
 
         {job && (
-          <nav aria-label="Research views" className="mt-5 flex flex-wrap gap-x-6 border-b border-[#dadfd4]">
+          <nav aria-label="Research views" className="mt-5 flex flex-wrap gap-x-6 border-b border-[#dadfd4] print:hidden">
             {tabs.map((item) => (
               <button
                 key={item}
@@ -517,14 +579,14 @@ export default function App() {
           </nav>
         )}
 
-        <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(255px,310px)]">
+        <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(255px,310px)] print:block">
           <div className="min-w-0">
             {job && tab === 'Sources' && <SourcesView job={job} />}
             {job && tab === 'Claim map' && <ClaimMapView job={job} />}
             {(!job || tab === 'Report') && <ReportView job={job} />}
           </div>
 
-          <aside aria-label="Run details" className={`${box} self-start p-5`}>
+          <aside aria-label="Run details" className={`${box} self-start p-5 print:hidden`}>
             <div className="text-xs font-semibold tracking-[.14em] text-[#385744]">RUN DETAILS</div>
             {job ? (
               <div className="mt-3 space-y-4 text-sm">
