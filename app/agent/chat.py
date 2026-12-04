@@ -3,6 +3,7 @@
 Supported providers are OpenAI-compatible endpoints:
 - openrouter: OpenRouter (many hosted models, e.g. DeepSeek)
 - groq:       Groq (e.g. openai/gpt-oss-120b)
+- opencode:   OpenCode Zen (e.g. deepseek-v4.1-flash-free)
 """
 
 import hashlib
@@ -13,16 +14,18 @@ import httpx
 from app.agent.cache import TTLCache
 from app.agent.retry import send_with_retry
 
-PROVIDERS = ("openrouter", "groq")
+PROVIDERS = ("openrouter", "groq", "opencode")
 
 OPENAI_COMPATIBLE_BASE_URLS = {
     "openrouter": "https://openrouter.ai/api/v1",
     "groq": "https://api.groq.com/openai/v1",
+    "opencode": "https://opencode.ai/zen/v1",
 }
 
 API_KEY_NAMES = {
     "openrouter": "OPENROUTER_API_KEY",
     "groq": "GROQ_API_KEY",
+    "opencode": "OPENCODE_API_KEY",
 }
 
 
