@@ -147,7 +147,13 @@ class ResearchLLM:
         )
         # Up to MAX_CLAIMS claim objects with their source numbers need more room than a short reply.
         text = await self._call(self._writer, CLAIMS_SYSTEM, prompt, max_tokens=4000)
-        items = _extract_json(text, "[", "]", list, "Claim map")
+        try:
+            items = _extract_json(text, "[", "]", list, "Claim map")
+        except LLMError:
+            # One malformed claim (for example an unescaped quote) should not lose the whole map.
+            items = _salvage_objects(text)
+            if not items:
+                raise
         return _claims_from_items(items, source_count=len(sources))
 
     async def verify_report(
@@ -188,6 +194,23 @@ def _format_sources(sources: list[Source], max_chars: int | None = None) -> str:
         f"[{i}] {source.title}\nURL: {source.url}\n{body(source)}"
         for i, source in enumerate(sources, start=1)
     )
+
+
+def _salvage_objects(text: str) -> list[dict]:
+    """Return each complete JSON object in `text`, skipping any that do not parse."""
+    decoder = json.JSONDecoder()
+    objects: list[dict] = []
+    index = text.find("{")
+    while index != -1:
+        try:
+            value, end = decoder.raw_decode(text, index)
+        except json.JSONDecodeError:
+            index = text.find("{", index + 1)
+            continue
+        if isinstance(value, dict):
+            objects.append(value)
+        index = text.find("{", end)
+    return objects
 
 
 def _claims_from_items(items: list, source_count: int) -> list[Claim]:
