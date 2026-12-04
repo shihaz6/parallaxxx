@@ -9,15 +9,20 @@ running at once is capped. Both limits answer with 429.
 
 import math
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 
 from app.agent.runner import ResearchRunner
+from app.agent.speech import GroqSpeech, SpeechError
+from app.agent.cache import TTLCache
 from app.auth import require_api_key
+from app.config import get_settings
 from app.dependencies import (
+    get_briefing_cache,
     get_concurrency_limit,
     get_job_store,
     get_rate_limiter,
     get_research_runner,
+    get_speech,
 )
 from app.ratelimit import SlidingWindowLimiter
 from app.schemas import JobStatus, ResearchJob, ResearchJobSummary, ResearchRequest
@@ -77,3 +82,35 @@ def get_research_job(job_id: str, store: JobStore = Depends(get_job_store)) -> R
     if job is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Research job not found")
     return job
+
+
+@router.get("/{job_id}/briefing.wav", responses={200: {"content": {"audio/wav": {}}}})
+async def get_briefing(
+    job_id: str,
+    store: JobStore = Depends(get_job_store),
+    speech: GroqSpeech | None = Depends(get_speech),
+    cache: TTLCache[str, bytes] = Depends(get_briefing_cache),
+) -> Response:
+    """The finished report read aloud, as a WAV file. Generated on first request, then cached."""
+    job = store.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Research job not found")
+    if job.status != JobStatus.COMPLETED or not job.report:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The audio briefing is available once the report is ready",
+        )
+    if speech is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Audio briefings need GROQ_API_KEY to be set",
+        )
+
+    audio = cache.get(job.id)
+    if audio is None:
+        try:
+            audio = await speech.briefing(job.report, get_settings().briefing_max_chars)
+        except SpeechError as exc:
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+        cache.set(job.id, audio)
+    return Response(content=audio, media_type="audio/wav")
